@@ -4,6 +4,10 @@
   "version": "0.7.2",
   "description": "Multi-game mod launcher for Bellwright and Total War: WARHAMMER III by ExcelsiorOne.",
   "main": "main.js",
+  "author": {
+    "name": "ExcelsiorOne",
+    "email": "sergistarkusa@users.noreply.github.com"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/sergistarkusa/bellwright-mod-launcher.git"
@@ -18,10 +22,67 @@
     "test:layout": "electron scripts/verify-large-list-layout.js",
     "test:switcher": "electron scripts/verify-game-switcher-layout.js",
     "test:tooltip": "electron scripts/verify-workshop-tooltip-layout.js",
-    "package:win": "powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1"
+    "package:win": "powershell -ExecutionPolicy Bypass -File scripts/package-windows.ps1",
+    "package:linux": "electron-builder --linux AppImage"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   },
   "devDependencies": {
     "electron": "^43.0.0",
+    "electron-builder": "^25.1.8",
     "rcedit": "^5.0.2"
+  },
+  "build": {
+    "appId": "com.excelsiorone.bellwrightmodlauncher",
+    "productName": "BellwrightModLauncher",
+    "artifactName": "${productName}-v${version}-linux-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "native-runtime.js",
+      "native-discovery.js",
+      "native-signature.js",
+      "variant-settings.js",
+      "update-cleanup.js",
+      "linux-support.js",
+      "linux-proton.js",
+      "game-registry.js",
+      "game-selection.js",
+      "game-launch.js",
+      "warhammer3-saves.js",
+      "warhammer3-selection.js",
+      "warhammer3-preset.js",
+      "warhammer3-conflicts.js",
+      "steam-workshop-thumbnails.js",
+      "priority-order.js",
+      "preload.js",
+      "package.json",
+      "renderer/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime",
+        "to": "runtime",
+        "filter": [
+          "**/*",
+          "!*.log"
+        ]
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game",
+      "executableName": "bellwright-mod-launcher"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "sergistarkusa",
+      "repo": "bellwright-mod-launcher"
+    }
   }
 }
