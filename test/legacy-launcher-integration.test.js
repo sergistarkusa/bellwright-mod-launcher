@@ -48,6 +48,11 @@ test("legacy launcher forwards arguments to ExOne and waits for it", { skip: pro
     assert.equal(result.stderr, "");
     assert.deepEqual(JSON.parse(fs.readFileSync(marker, "utf8")), expected);
   } finally {
-    fs.rmSync(testRoot, { recursive: true, force: true });
+    fs.rmSync(testRoot, {
+      recursive: true,
+      force: true,
+      maxRetries: process.platform === "win32" ? 10 : 0,
+      retryDelay: 200
+    });
   }
 });

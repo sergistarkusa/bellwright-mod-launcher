@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.3] - 2026-08-04
+
+### Total War: WARHAMMER III
+
+- Treat the root-level `whmm_update.txt` Workshop republishing marker as harmless metadata instead of a gameplay file conflict.
+- Continue reporting real overlaps between the same mods; only the exact marker path is excluded, case-insensitively.
+
 ## [0.7.2] - 2026-07-26
 
 ### ExOne and multi-game support

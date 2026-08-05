@@ -6,6 +6,7 @@ const MAX_PACK_INDEX_BYTES = 64 * 1024 * 1024;
 const MAX_PACK_FILES = 1_000_000;
 const MAX_INTERNAL_PATH_BYTES = 32 * 1024;
 const DEFAULT_MAX_CONFLICT_FILES = 80;
+const HARMLESS_ROOT_METADATA_PATHS = new Set(["whmm_update.txt"]);
 
 async function readFully(fileHandle, buffer, position) {
   let offset = 0;
@@ -31,6 +32,12 @@ function normalizeInternalPath(value) {
     .replace(/\\+/g, "\\")
     .replace(/^\\+/, "")
     .trim();
+}
+
+function isHarmlessPackMetadataPath(filePath) {
+  return HARMLESS_ROOT_METADATA_PATHS.has(
+    normalizeInternalPath(filePath).toLowerCase()
+  );
 }
 
 function classifyConflictResolution(filePath, hasMoviePack = false) {
@@ -222,6 +229,9 @@ function createWarhammer3ConflictAnalyzer({
         scannedPacks += 1;
         indexedFiles += packIndex.files.length;
         for (const file of packIndex.files) {
+          if (isHarmlessPackMetadataPath(file.name)) {
+            continue;
+          }
           const normalized = file.name.toLowerCase();
           if (!internalPaths.has(normalized)) {
             internalPaths.set(normalized, {
@@ -385,6 +395,7 @@ function createWarhammer3ConflictAnalyzer({
 module.exports = {
   PACK_HEADER_SIZE,
   normalizeInternalPath,
+  isHarmlessPackMetadataPath,
   classifyConflictResolution,
   parsePackIndexBuffer,
   readWarhammer3PackIndex,

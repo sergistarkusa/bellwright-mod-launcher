@@ -327,7 +327,11 @@ test("large-list visual fixture exercises 200 active mods", () => {
 });
 
 test("public release copy documents the ExOne transition and verified WH3 order", () => {
-  assert.match(readme, /ExOne v0\.7\.2 reuses the existing `bellwright-mod-launcher` user-data directory/);
+  assert.ok(
+    readme.includes(
+      `ExOne v${packageJson.version} reuses the existing \`bellwright-mod-launcher\` user-data directory`
+    )
+  );
   assert.match(readme, /v0\.5\.8 or newer can use the normal Update/);
   assert.match(readme, /`BellwrightModLauncher\.exe` compatibility[\s\S]*?launcher/);
   assert.match(readme, /at the top is written first in `used_mods\.txt`/);
