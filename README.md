@@ -42,7 +42,8 @@ Use the game name in the main header to switch games.
   priority in reverse array order, while WH3 stores the highest-priority mod
   first in `used_mods.txt`. WH3 database and movie-pack conflicts are reported
   without claiming a load-order winner.
-- Show active mod conflicts from shared assets listed in `modinfo.json`.
+- Show active Bellwright conflicts from shared assets listed in `modinfo.json`
+  and active WH3 conflicts from read-only pack indexes.
 - Check quietly for a newer launcher release, show an Update notification badge, and install it with visible download progress.
 - Join the Bellwright Discord section from the app.
 - Support ExcelsiorOne through Ko-fi.
@@ -55,7 +56,7 @@ Unzip it anywhere and run `ExOneModLauncher.exe` from the stable
 `ExOneModLauncher` folder. The downloaded ZIP filename contains the release
 version; the application folder does not.
 
-ExOne v0.7.2 reuses the existing `bellwright-mod-launcher` user-data directory,
+ExOne v0.7.3 reuses the existing `bellwright-mod-launcher` user-data directory,
 so presets, trusted native mods, settings, and the selected game are preserved.
 Users on Bellwright Mod Launcher v0.5.8 or newer can use the normal Update
 button. The package includes a small `BellwrightModLauncher.exe` compatibility
@@ -103,7 +104,12 @@ cannot be safely rediscovered after removal.
 
 Compatible mods can ship a schema-versioned `launcher-settings.json` plus signed package or bounded `.cfg` variants inside their own folder. Variant payloads use a non-mountable `.variant` suffix until selected. The launcher validates every declared path and SHA-256 hash, stages the complete replacement set, and rolls back if a swap fails. Native DLLs read the selected config from their own mod folder; no runtime copy is created. Settings are never changed while Bellwright is running. Before launch, saved choices are reapplied when a Workshop update has restored the default package.
 
-Conflict details are based on the asset metadata supplied by each mod's `modinfo.json`. They identify likely asset-level conflicts, but they cannot prove every possible gameplay or Blueprint logic conflict.
+Bellwright conflict details are based on the asset metadata supplied by each
+mod's `modinfo.json`. WH3 conflict details are based on read-only indexes of the
+active pack files; the harmless root-level `whmm_update.txt` Workshop
+republishing marker is ignored. These checks identify likely asset-level
+conflicts, but they cannot prove every possible gameplay or Blueprint logic
+conflict.
 
 The update button checks the latest GitHub Release, verifies its SHA-256 digest,
 and applies it inside the stable launcher folder. After the new process is

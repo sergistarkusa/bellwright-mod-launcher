@@ -6,6 +6,7 @@ const path = require("node:path");
 const test = require("node:test");
 const {
   readWarhammer3PackIndex,
+  isHarmlessPackMetadataPath,
   createWarhammer3ConflictAnalyzer
 } = require("../warhammer3-conflicts");
 
@@ -85,6 +86,93 @@ test("PFH5 reader rejects unsupported or unsafe headers", async () => {
     await assert.rejects(
       readWarhammer3PackIndex({ fs, packPath }),
       /Unsupported pack format PFH4/
+    );
+  });
+});
+
+test("WHMM update markers are harmless only at the pack root", () => {
+  assert.equal(isHarmlessPackMetadataPath("whmm_update.txt"), true);
+  assert.equal(isHarmlessPackMetadataPath("WHMM_UPDATE.TXT"), true);
+  assert.equal(isHarmlessPackMetadataPath("\\whmm_update.txt"), true);
+  assert.equal(isHarmlessPackMetadataPath("metadata\\whmm_update.txt"), false);
+  assert.equal(isHarmlessPackMetadataPath("whmm_update.lua"), false);
+});
+
+test("WH3 analyzer hides WHMM update markers without hiding real overlaps", async () => {
+  await withTempDirectory(async (directory) => {
+    const firstFolder = path.join(directory, "111");
+    const secondFolder = path.join(directory, "222");
+    await fs.mkdir(firstFolder);
+    await fs.mkdir(secondFolder);
+    await fs.writeFile(
+      path.join(firstFolder, "first.pack"),
+      buildPack([
+        { name: "whmm_update.txt", contents: "first marker" },
+        { name: "script\\campaign\\real_overlap.lua", contents: "first script" }
+      ])
+    );
+    await fs.writeFile(
+      path.join(secondFolder, "second.pack"),
+      buildPack([
+        { name: "WHMM_UPDATE.TXT", contents: "second marker" },
+        { name: "SCRIPT\\CAMPAIGN\\REAL_OVERLAP.LUA", contents: "second script" }
+      ])
+    );
+
+    const mods = [
+      { ...workshop("111", "active", ["first.pack"], 0), path: firstFolder },
+      { ...workshop("222", "active", ["second.pack"], 1), path: secondFolder }
+    ];
+    const result = await createWarhammer3ConflictAnalyzer({
+      fs: { stat: fs.stat.bind(fs), open: fs.open.bind(fs) }
+    }).analyze(mods);
+
+    assert.equal(result.conflicts.length, 1);
+    assert.equal(result.activeConflictCount, 1);
+    assert.equal(result.conflicts[0].assetCount, 1);
+    assert.equal(
+      result.conflicts[0].assets[0].path.toLowerCase(),
+      "script\\campaign\\real_overlap.lua"
+    );
+    assert.equal(result.conflicts[0].winner.title, "Mod 111");
+  });
+});
+
+test("WH3 analyzer reports no conflict when WHMM update markers are the only overlap", async () => {
+  await withTempDirectory(async (directory) => {
+    const firstFolder = path.join(directory, "111");
+    const secondFolder = path.join(directory, "222");
+    await fs.mkdir(firstFolder);
+    await fs.mkdir(secondFolder);
+    await fs.writeFile(
+      path.join(firstFolder, "first.pack"),
+      buildPack([{ name: "whmm_update.txt", contents: "first marker" }])
+    );
+    await fs.writeFile(
+      path.join(secondFolder, "second.pack"),
+      buildPack([{ name: "WHMM_UPDATE.TXT", contents: "second marker" }])
+    );
+
+    const mods = [
+      { ...workshop("111", "active", ["first.pack"], 0), path: firstFolder },
+      { ...workshop("222", "active", ["second.pack"], 1), path: secondFolder }
+    ];
+    const result = await createWarhammer3ConflictAnalyzer({
+      fs: { stat: fs.stat.bind(fs), open: fs.open.bind(fs) }
+    }).analyze(mods);
+
+    assert.equal(result.conflicts.length, 0);
+    assert.equal(result.activeConflictCount, 0);
+    assert.deepEqual(
+      mods.map((mod) => ({
+        total: mod.conflictCount,
+        active: mod.activeConflictCount,
+        severity: mod.conflictSeverity
+      })),
+      [
+        { total: 0, active: 0, severity: null },
+        { total: 0, active: 0, severity: null }
+      ]
     );
   });
 });
