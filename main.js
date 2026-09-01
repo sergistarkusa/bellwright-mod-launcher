@@ -15,6 +15,7 @@ const { parseWarhammer3Selection, writeWarhammer3Selection } = require("./warham
 const { buildWarhammer3PresetSelection } = require("./warhammer3-preset");
 const { createWorkshopThumbnailResolver } = require("./steam-workshop-thumbnails");
 const { createWarhammer3ConflictAnalyzer } = require("./warhammer3-conflicts");
+const { listLocalWarhammer3ModPacks } = require("./warhammer3-local-packs");
 const {
   bellwrightLoadOrderToPriorityOrder,
   bellwrightPriorityOrderToLoadOrder,
@@ -470,6 +471,10 @@ async function ensureDirectory(directory) {
   await fs.mkdir(directory, { recursive: true });
 }
 
+function getGameNotInstalledMessage(gameLabel) {
+  return `${gameLabel} is not installed. Install it through Steam, then click Refresh.`;
+}
+
 async function readJson(filePath) {
   try {
     const bytes = await fs.readFile(filePath);
@@ -596,23 +601,42 @@ async function resolveWorkshopDetails(appId, workshopId, folderPath) {
 
 async function getInstallPaths() {
   if (cachedInstallPaths) {
-    return cachedInstallPaths;
+    if (await exists(cachedInstallPaths.gameExecutablePath)) {
+      return cachedInstallPaths;
+    }
+    cachedInstallPaths = null;
   }
 
   const steamLibraries = await getSteamLibraryRoots();
   let gameRoot = DEFAULT_GAME_ROOT;
   let gameLibraryRoot = DEFAULT_STEAM_ROOT;
+  let gameInstalled = false;
+  let fallbackGameRoot = null;
+  let fallbackGameLibraryRoot = null;
 
   for (const libraryRoot of steamLibraries) {
     const candidateGameRoot = path.join(libraryRoot, "steamapps", "common", "Bellwright", "Bellwright");
-    if (
-      (await exists(path.join(candidateGameRoot, "Content", "Mods"))) ||
-      (await exists(path.join(candidateGameRoot, "Binaries", "Win64", "BellwrightGame-Win64-Shipping.exe")))
-    ) {
+    const candidateExecutablePath = path.join(
+      candidateGameRoot,
+      "Binaries",
+      "Win64",
+      "BellwrightGame-Win64-Shipping.exe"
+    );
+    if (await exists(candidateExecutablePath)) {
       gameRoot = candidateGameRoot;
       gameLibraryRoot = libraryRoot;
+      gameInstalled = true;
       break;
     }
+    if (!fallbackGameRoot && (await exists(path.join(candidateGameRoot, "Content", "Mods")))) {
+      fallbackGameRoot = candidateGameRoot;
+      fallbackGameLibraryRoot = libraryRoot;
+    }
+  }
+
+  if (!gameInstalled && fallbackGameRoot) {
+    gameRoot = fallbackGameRoot;
+    gameLibraryRoot = fallbackGameLibraryRoot;
   }
 
   const modsRoot = path.join(gameRoot, "Content", "Mods");
@@ -626,8 +650,10 @@ async function getInstallPaths() {
     }
   }
 
-  cachedInstallPaths = {
+  const installPaths = {
     gameRoot,
+    gameExecutablePath: path.join(gameRoot, "Binaries", "Win64", "BellwrightGame-Win64-Shipping.exe"),
+    gameInstalled,
     modsRoot,
     workshopRoot,
     disabledRoot: path.join(gameRoot, "Content", DISABLED_FOLDER_NAME),
@@ -635,7 +661,12 @@ async function getInstallPaths() {
     legacyDisabledRoot: path.join(modsRoot, DISABLED_FOLDER_NAME),
     legacyRuntimeDisabledRoot: path.join(modsRoot, LEGACY_DISABLED_FOLDER_NAME)
   };
-  return cachedInstallPaths;
+  // Do not cache a missing installation: pressing Refresh after a Steam install
+  // should discover it without requiring a launcher restart.
+  if (gameInstalled) {
+    cachedInstallPaths = installPaths;
+  }
+  return installPaths;
 }
 
 async function listDirectories(directory) {
@@ -1105,6 +1136,33 @@ async function getBellwrightState() {
   const installPaths = await getInstallPaths();
   const { gameRoot, modsRoot, workshopRoot, disabledRoot, workshopDisabledRoot, legacyDisabledRoot, legacyRuntimeDisabledRoot } =
     installPaths;
+  if (!installPaths.gameInstalled) {
+    const installationMessage = getGameNotInstalledMessage("Bellwright");
+    return {
+      gameInstalled: false,
+      installationMessage,
+      gameRoot,
+      modsRoot,
+      workshopRoot,
+      disabledRoot,
+      workshopDisabledRoot,
+      modLoadOrderPath: getModLoadOrderPath(),
+      appId: GAME_APP_ID,
+      gameRunning: false,
+      nativeRuntime: {
+        phase: "unavailable",
+        label: "Game not installed",
+        message: installationMessage,
+        loaded: 0,
+        total: 0,
+        mods: []
+      },
+      mods: [],
+      conflicts: [],
+      activeConflictCount: 0,
+      pathSummary: installationMessage
+    };
+  }
   const gameRunning = await getGameRunning();
   await ensureDirectory(modsRoot);
   await ensureDirectory(disabledRoot);
@@ -1222,6 +1280,7 @@ async function getBellwrightState() {
   }
 
   return {
+    gameInstalled: true,
     gameRoot,
     modsRoot,
     workshopRoot,
@@ -1253,11 +1312,13 @@ async function getWarhammer3Paths() {
   const steamLibraries = await getSteamLibraryRoots();
   let gameRoot = path.join(DEFAULT_STEAM_ROOT, "steamapps", "common", WARHAMMER3_INSTALL_DIRECTORY);
   let workshopRoot = path.join(DEFAULT_STEAM_ROOT, "steamapps", "workshop", "content", WARHAMMER3_APP_ID);
+  let gameInstalled = false;
 
   for (const libraryRoot of steamLibraries) {
     const candidateGameRoot = path.join(libraryRoot, "steamapps", "common", WARHAMMER3_INSTALL_DIRECTORY);
     if (await exists(path.join(candidateGameRoot, "Warhammer3.exe"))) {
       gameRoot = candidateGameRoot;
+      gameInstalled = true;
       break;
     }
   }
@@ -1271,6 +1332,8 @@ async function getWarhammer3Paths() {
 
   return {
     gameRoot,
+    gameExecutablePath: path.join(gameRoot, "Warhammer3.exe"),
+    gameInstalled,
     dataRoot: path.join(gameRoot, "data"),
     workshopRoot,
     usedModsPath: path.join(gameRoot, "used_mods.txt")
@@ -1309,7 +1372,7 @@ function createWarhammer3Mod({
     description:
       source === "workshop"
         ? `Steam Workshop item ${workshopId}. Discovered in place without moving files.`
-        : "Selected local data pack discovered through used_mods.txt.",
+        : "Local mod pack discovered in the WH3 data folder. Activation and order are managed through used_mods.txt.",
     author: "Unknown",
     tag: source === "workshop" ? "Steam Workshop" : "Local pack",
     version: "",
@@ -1359,7 +1422,37 @@ async function getWarhammer3Running() {
 }
 
 async function getWarhammer3State(game) {
-  const { gameRoot, dataRoot, workshopRoot, usedModsPath } = await getWarhammer3Paths();
+  const { gameRoot, dataRoot, workshopRoot, usedModsPath, gameInstalled } = await getWarhammer3Paths();
+  if (!gameInstalled) {
+    const installationMessage = getGameNotInstalledMessage(game.label);
+    return {
+      game: publicGame(game),
+      gameInstalled: false,
+      installationMessage,
+      gameRoot,
+      modsRoot: dataRoot,
+      workshopRoot,
+      disabledRoot: null,
+      workshopDisabledRoot: null,
+      modLoadOrderPath: usedModsPath,
+      appId: WARHAMMER3_APP_ID,
+      gameRunning: false,
+      latestSave: null,
+      nativeRuntime: {
+        phase: "unavailable",
+        label: "Game not installed",
+        message: installationMessage,
+        loaded: 0,
+        total: 0,
+        mods: []
+      },
+      mods: [],
+      conflicts: [],
+      activeConflictCount: 0,
+      conflictAnalysis: { scannedPacks: 0, failedPacks: 0, indexedFiles: 0 },
+      pathSummary: installationMessage
+    };
+  }
   const gameRunning = await getWarhammer3Running();
   const latestSave = await findLatestWarhammer3Save({ fs, appDataPath: app.getPath("appData") });
   const selection = await readWarhammer3Selection(usedModsPath);
@@ -1407,6 +1500,25 @@ async function getWarhammer3State(game) {
     );
   }
 
+  for (const packName of await listLocalWarhammer3ModPacks({ fs, dataRoot })) {
+    const normalizedPackName = packName.toLowerCase();
+    if (discoveredPackNames.has(normalizedPackName)) {
+      continue;
+    }
+    discoveredPackNames.add(normalizedPackName);
+    const loadOrderIndex = selection.packIndex.get(normalizedPackName);
+    mods.push(
+      createWarhammer3Mod({
+        folderName: `data-${packName}`,
+        folderPath: path.join(dataRoot, packName),
+        packFiles: [packName],
+        status: Number.isInteger(loadOrderIndex) ? "active" : "disabled",
+        source: "local",
+        loadOrderIndex: Number.isInteger(loadOrderIndex) ? loadOrderIndex : null
+      })
+    );
+  }
+
   for (const [loadOrderIndex, packName] of selection.packOrder.entries()) {
     if (discoveredPackNames.has(packName.toLowerCase())) {
       continue;
@@ -1440,6 +1552,7 @@ async function getWarhammer3State(game) {
   const selectedCount = mods.filter((mod) => mod.status === "active").length;
   return {
     game: publicGame(game),
+    gameInstalled: true,
     gameRoot,
     modsRoot: dataRoot,
     workshopRoot,
@@ -1472,6 +1585,22 @@ function assertBellwrightSelected() {
   }
 }
 
+async function assertBellwrightInstalled() {
+  const installPaths = await getInstallPaths();
+  if (!installPaths.gameInstalled) {
+    throw new Error(getGameNotInstalledMessage("Bellwright"));
+  }
+  return installPaths;
+}
+
+async function assertWarhammer3Installed() {
+  const installPaths = await getWarhammer3Paths();
+  if (!installPaths.gameInstalled) {
+    throw new Error(getGameNotInstalledMessage("Total War: WARHAMMER III"));
+  }
+  return installPaths;
+}
+
 async function setSelectedGame(gameId) {
   if (!isKnownGame(gameId)) {
     throw new Error("Unknown game selection.");
@@ -1500,12 +1629,14 @@ function assertInsideRoot(candidatePath, rootPath) {
 }
 
 async function assertGameClosed() {
+  await assertBellwrightInstalled();
   if (await getGameRunning()) {
     throw new Error("Close Bellwright before changing enabled mods.");
   }
 }
 
 async function assertWarhammer3Closed() {
+  await assertWarhammer3Installed();
   if (await getWarhammer3Running()) {
     throw new Error("Close Total War: WARHAMMER III before changing mods.");
   }
@@ -1528,13 +1659,17 @@ async function writeWarhammer3Mods(usedModsPath, mods) {
 
 async function enableWarhammer3Mod(payload) {
   const folderName = String(payload?.folderName || "");
+  const source = payload?.source || "workshop";
   assertSafeModName(folderName);
+  if (!new Set(["workshop", "local"]).has(source)) {
+    throw new Error("Unsupported WH3 mod source.");
+  }
   const { state, usedModsPath, activeMods } = await getWarhammer3ModUpdateContext();
   const mod = state.mods.find(
-    (candidate) => candidate.source === "workshop" && candidate.folderName === folderName
+    (candidate) => candidate.source === source && candidate.folderName === folderName
   );
   if (!mod) {
-    throw new Error("The Workshop mod was not found.");
+    throw new Error(source === "local" ? "The local mod pack was not found." : "The Workshop mod was not found.");
   }
   if (mod.status === "active") {
     return state;
@@ -1546,15 +1681,15 @@ async function disableWarhammer3Mod(payload) {
   const folderName = typeof payload === "string" ? payload : String(payload?.folderName || "");
   const source = typeof payload === "string" ? "workshop" : payload?.source || "workshop";
   assertSafeModName(folderName);
-  if (source !== "workshop") {
-    throw new Error("Local data packs stay selected because the launcher cannot safely rediscover them after removal.");
+  if (!new Set(["workshop", "local"]).has(source)) {
+    throw new Error("Unsupported WH3 mod source.");
   }
   const { state, usedModsPath, activeMods } = await getWarhammer3ModUpdateContext();
   const mod = state.mods.find(
-    (candidate) => candidate.source === "workshop" && candidate.folderName === folderName
+    (candidate) => candidate.source === source && candidate.folderName === folderName
   );
   if (!mod) {
-    throw new Error("The Workshop mod was not found.");
+    throw new Error(source === "local" ? "The local mod pack was not found." : "The Workshop mod was not found.");
   }
   if (mod.status !== "active") {
     return state;
@@ -1747,9 +1882,9 @@ async function authorizeNativeRuntimeForMod(mod) {
     buttons: ["Cancel", "Allow this DLL", "Trust future updates"],
     defaultId: 1,
     cancelId: 0,
-    title: "Community native mod",
-    message: `${mod.title} contains unverified native code.`,
-    detail: `${signatureWarning}Native DLLs run inside Bellwright with your Windows user permissions. "Allow this DLL" approves only this exact file. "Trust future updates" also approves replacement DLLs downloaded later for this same mod.\n\nDLL: ${runtime.payload}\nSHA-256: ${runtime.actualHash}`
+    title: "Community Native mod",
+    message: `${mod.title} is a Community Native mod.`,
+    detail: `${signatureWarning}Community Native mods are not reviewed or verified by ExcelsiorOne. They run inside Bellwright with your Windows user permissions and may load additional files or plugins that the launcher does not independently verify. Only continue if you trust the mod author.\n\n"Allow this DLL" approves only this exact file. "Trust future updates" also approves replacement DLLs downloaded later for this same mod.\n\nDLL: ${runtime.payload}\nSHA-256: ${runtime.actualHash}`
   });
   if (choice.response === 0) {
     throw new Error("Native mod activation was cancelled.");
@@ -2885,7 +3020,7 @@ ipcMain.handle("mods:hideTooltip", async () => {
 
 ipcMain.handle("mods:openModsFolder", async () => {
   if (selectedGameId === "warhammer3") {
-    const { dataRoot, workshopRoot } = await getWarhammer3Paths();
+    const { dataRoot, workshopRoot } = await assertWarhammer3Installed();
     const target = (await exists(workshopRoot)) ? workshopRoot : dataRoot;
     const error = await shell.openPath(target);
     if (error) {
@@ -2894,7 +3029,7 @@ ipcMain.handle("mods:openModsFolder", async () => {
     return target;
   }
   assertBellwrightSelected();
-  const { modsRoot } = await getInstallPaths();
+  const { modsRoot } = await assertBellwrightInstalled();
   await ensureDirectory(modsRoot);
   const error = await shell.openPath(modsRoot);
   if (error) {
@@ -2907,10 +3042,7 @@ async function prepareWarhammer3Launch() {
   if (await getWarhammer3Running()) {
     throw new Error("Total War: WARHAMMER III is already running.");
   }
-  const { gameRoot, usedModsPath } = await getWarhammer3Paths();
-  if (!(await exists(path.join(gameRoot, "Warhammer3.exe")))) {
-    throw new Error("Warhammer3.exe was not found in the detected Steam library.");
-  }
+  const { gameRoot, usedModsPath } = await assertWarhammer3Installed();
   if (!(await exists(usedModsPath))) {
     await fs.writeFile(usedModsPath, "", { flag: "a" });
   }
@@ -2924,6 +3056,7 @@ async function launchWarhammer3SelectedGame() {
 
 async function launchBellwrightSelectedGame() {
   assertBellwrightSelected();
+  await assertBellwrightInstalled();
   await applySavedVariantSelections();
   const currentState = await getState();
   for (const mod of currentState.mods.filter((candidate) => candidate.status === "active" && candidate.nativeRuntime)) {

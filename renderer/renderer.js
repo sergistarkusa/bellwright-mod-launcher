@@ -118,6 +118,10 @@ function supports(capability) {
   return Boolean(currentGame().capabilities?.[capability]);
 }
 
+function isGameInstalled() {
+  return state?.gameInstalled !== false;
+}
+
 function gameLogoHtml(game) {
   const fallback = game.id === "warhammer3" ? "III" : "BW";
   return `<span class="gameLogoAsset" data-game-id="${escapeHtml(game.id)}">
@@ -346,34 +350,36 @@ function askConfirm(title, message, confirmText = "OK") {
 
 function setBusy(value) {
   busy = value;
+  const gameInstalled = isGameInstalled();
   refreshButton.disabled = value;
-  folderButton.disabled = value || !supports("openModsFolder");
-  launchButton.disabled = value || !supports("launch") || Boolean(state?.gameRunning);
+  folderButton.disabled = value || !gameInstalled || !supports("openModsFolder");
+  launchButton.disabled = value || !gameInstalled || !supports("launch") || Boolean(state?.gameRunning);
   continueButton.disabled =
     value ||
+    !gameInstalled ||
     !supports("continueFromLastSave") ||
     Boolean(state?.gameRunning) ||
     !state?.latestSave;
-  savePresetButton.disabled = value || !supports("presets");
+  savePresetButton.disabled = value || !gameInstalled || !supports("presets");
   updateButton.disabled = value;
-  loadPresetButton.disabled = value || !supports("presets") || !presetSelect.value || !state || state.gameRunning;
-  sharePresetButton.disabled = value || !supports("presets") || !presetSelect.value;
-  importPresetButton.disabled = value || !supports("presets");
-  deletePresetButton.disabled = value || !supports("presets") || !presetSelect.value;
-  presetSelect.disabled = value || !supports("presets") || presets.length === 0;
-  searchInput.disabled = value || !supports("modManagement");
+  loadPresetButton.disabled = value || !gameInstalled || !supports("presets") || !presetSelect.value || !state || state.gameRunning;
+  sharePresetButton.disabled = value || !gameInstalled || !supports("presets") || !presetSelect.value;
+  importPresetButton.disabled = value || !gameInstalled || !supports("presets");
+  deletePresetButton.disabled = value || !gameInstalled || !supports("presets") || !presetSelect.value;
+  presetSelect.disabled = value || !gameInstalled || !supports("presets") || presets.length === 0;
+  searchInput.disabled = value || !gameInstalled || !supports("modManagement");
   document.querySelectorAll(".toggleButton").forEach((button) => {
     button.disabled =
-      value || !supports("activation") || state?.gameRunning || button.dataset.blocked === "true";
+      value || !gameInstalled || !supports("activation") || state?.gameRunning || button.dataset.blocked === "true";
   });
   document.querySelectorAll(".orderButton").forEach((button) => {
-    button.disabled = value || !supports("loadOrder") || state?.gameRunning || button.dataset.blocked === "true";
+    button.disabled = value || !gameInstalled || !supports("loadOrder") || state?.gameRunning || button.dataset.blocked === "true";
   });
   document.querySelectorAll(".settingsButton").forEach((button) => {
-    button.disabled = value || !supports("modSettings");
+    button.disabled = value || !gameInstalled || !supports("modSettings");
   });
   document.querySelectorAll(".modCard").forEach((card) => {
-    card.draggable = !(value || !supports("activation") || state?.gameRunning);
+    card.draggable = !(value || !gameInstalled || !supports("activation") || state?.gameRunning);
   });
   if (!value && pendingGameRunningState !== null) {
     queueMicrotask(flushPendingGameRunningState);
@@ -505,6 +511,9 @@ function mergeNativeRuntimeIntoState(targetState, runtime) {
 function handleNativeRuntimeChanged(runtime) {
   latestNativeRuntime = runtime;
   nativeRuntimeRevision += 1;
+  if (state?.gameInstalled === false) {
+    return;
+  }
   if (!supports("nativeRuntime")) {
     return;
   }
@@ -767,6 +776,9 @@ function render() {
 
   const game = currentGame();
   const labels = game.labels || {};
+  const gameInstalled = isGameInstalled();
+  const installationMessage =
+    state.installationMessage || `${game.label} is not installed. Install it through Steam, then click Refresh.`;
   const query = searchInput.value.trim().toLowerCase();
   const activeMods = state.mods.filter((mod) => mod.status === "active");
   const availableMods = state.mods.filter((mod) => mod.status === "disabled");
@@ -778,27 +790,38 @@ function render() {
   gameMark.innerHTML = gameLogoHtml(game);
   bindLogoFallbacks(gameMark);
   gameHeading.textContent = game.launcherTitle;
-  availableColumnTitle.textContent = labels.available || "Available";
-  availableColumnHint.textContent = labels.availableHint || "Installed but not active";
-  activeColumnTitle.textContent = labels.active || "Active";
-  activeColumnHint.textContent = labels.activeHint || "Loaded by Bellwright";
+  availableColumnTitle.textContent = gameInstalled ? labels.available || "Available" : "Game not installed";
+  availableColumnHint.textContent = gameInstalled
+    ? labels.availableHint || "Installed but not active"
+    : "Install it through Steam, then click Refresh.";
+  activeColumnTitle.textContent = gameInstalled ? labels.active || "Active" : "No changes made";
+  activeColumnHint.textContent = gameInstalled
+    ? labels.activeHint || "Loaded by Bellwright"
+    : "No game files were created or changed.";
   searchInput.placeholder = labels.searchPlaceholder || "Search mods";
-  folderButton.title = labels.folderTitle || "Open mods folder";
+  folderButton.title = gameInstalled ? labels.folderTitle || "Open mods folder" : installationMessage;
   folderButton.setAttribute("aria-label", folderButton.title);
   launchButton.lastChild.textContent = ` ${labels.launch || "Launch"}`;
-  launchButton.title = state.gameRunning ? `${game.label} is already running` : `Launch ${game.label}`;
+  launchButton.title = !gameInstalled
+    ? installationMessage
+    : state.gameRunning
+      ? `${game.label} is already running`
+      : `Launch ${game.label}`;
   continueButton.hidden = !supports("continueFromLastSave");
   continueButton.lastChild.textContent = ` ${labels.continueFromLastSave || "Continue from last save"}`;
-  continueButton.title = state.gameRunning
-    ? `${game.label} is already running`
-    : state.latestSave
-      ? `Continue ${state.latestSave.name}`
-      : `No ${game.label} saves found`;
+  continueButton.title = !gameInstalled
+    ? installationMessage
+    : state.gameRunning
+      ? `${game.label} is already running`
+      : state.latestSave
+        ? `Continue ${state.latestSave.name}`
+        : `No ${game.label} saves found`;
   shareCodeInput.placeholder = game.id === "warhammer3" ? "Paste EX1W3 preset code" : "Paste BWL1 preset code";
   shareCodeInput.setAttribute("aria-label", `${game.label} preset share code`);
+  searchInput.title = gameInstalled ? "" : installationMessage;
   pathLine.textContent = state.pathSummary || `Local: ${state.modsRoot} | Workshop: ${state.workshopRoot}`;
-  gameState.textContent = state.gameRunning ? "Running" : "Closed";
-  gameState.style.color = state.gameRunning ? "var(--danger)" : "var(--ok)";
+  gameState.textContent = !gameInstalled ? "Not installed" : state.gameRunning ? "Running" : "Closed";
+  gameState.style.color = !gameInstalled ? "var(--danger)" : state.gameRunning ? "var(--danger)" : "var(--ok)";
   activeCount.textContent = activeMods.length;
   availableCount.textContent = availableMods.length;
   workshopCount.textContent = workshopMods.length;
@@ -815,8 +838,16 @@ function render() {
 
   renderColumn(activeList, activeEmpty, visibleActive);
   renderColumn(availableList, availableEmpty, visibleAvailable);
-  availableEmpty.textContent = game.id === "warhammer3" ? "All discovered Workshop mods are selected" : "No inactive mods";
-  activeEmpty.textContent = game.id === "warhammer3" ? "No selected mods found in used_mods.txt" : "Drop mods here to activate";
+  availableEmpty.textContent = !gameInstalled
+    ? installationMessage
+    : game.id === "warhammer3"
+      ? "All discovered Workshop mods are selected"
+      : "No inactive mods";
+  activeEmpty.textContent = !gameInstalled
+    ? "No game files were created or changed."
+    : game.id === "warhammer3"
+      ? "No selected mods found in used_mods.txt"
+      : "Drop mods here to activate";
   renderGameMenu();
   setBusy(busy);
 }
@@ -899,8 +930,8 @@ function renderColumn(list, empty, mods) {
     card.tabIndex = 0;
 
     const inPlaceGame = currentGame().id === "warhammer3";
-    const toggleAllowed = !(inPlaceGame && mod.source !== "workshop");
-    const actionLabel = toggleAllowed ? (mod.status === "active" ? "Deactivate" : "Activate") : "Order only";
+    const toggleAllowed = true;
+    const actionLabel = mod.status === "active" ? "Deactivate" : "Activate";
     const actionClass = mod.status === "active" ? "disable" : "enable";
     const actionIcon = mod.status === "active" ? icons.pause : icons.power;
     const status = getStatusLabel(mod);
@@ -935,7 +966,7 @@ function renderColumn(list, empty, mods) {
           ? "Workshop content stays in place"
           : "Steam may restore on update"
         : inPlaceGame
-          ? "Local pack: order only"
+          ? "Local pack in WH3 data"
           : "";
 
     card.innerHTML = `
@@ -954,7 +985,7 @@ function renderColumn(list, empty, mods) {
       </div>
       <div class="cardActions">
         ${orderControls}
-        <button class="toggleButton ${actionClass}" data-blocked="${!toggleAllowed}" title="${toggleAllowed ? actionLabel : "Local data packs can only be reordered"}">
+        <button class="toggleButton ${actionClass}" data-blocked="${!toggleAllowed}" title="${actionLabel}">
           ${actionIcon}
           <span>${actionLabel}</span>
         </button>
@@ -1059,10 +1090,6 @@ async function moveMod(mod, targetColumn, placement = null) {
     return;
   }
   hideModTooltip();
-  if (currentGame().id === "warhammer3" && mod.source !== "workshop" && targetColumn === "available") {
-    showToast("Local data packs stay selected because they cannot be rediscovered safely after removal.", true);
-    return;
-  }
   if (state?.gameRunning) {
     showToast(`Close ${currentGame().label} before changing enabled mods.`, true);
     return;

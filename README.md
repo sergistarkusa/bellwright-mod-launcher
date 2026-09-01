@@ -20,6 +20,7 @@ Use the game name in the main header to switch games.
 - Keep disabled local and Workshop mods in reversible launcher-managed folders.
 - Keep Workshop mods disabled after Steam downloads an updated copy, replacing the stale disabled files with the update.
 - Prevent mod changes while the selected game is running.
+- Clearly show when the selected game is not installed, without creating placeholder Steam folders or exposing a raw Windows permission error.
 - Refresh the running/closed game state automatically.
 - Open the relevant Bellwright or WH3 mod folder.
 - Launch Bellwright through Steam or launch WH3 directly with its verified
@@ -30,7 +31,7 @@ Use the game name in the main header to switch games.
   v2.19.1 and its MIT attribution is included in
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Load verified and community native runtime mods directly from their local or Steam Workshop folders after Bellwright reaches the main menu, even if the launcher window is closed while the game starts.
-- Mark signed payloads as verified and require an explicit user warning before running unsigned community DLLs.
+- Mark signed payloads as verified and require an explicit user warning before running unsigned community DLLs. Community Native mods are available to all authors, but are not reviewed or verified by ExcelsiorOne.
 - Save and load game-specific named mod presets, including load order.
 - Configure compatible asset and native mods from a launcher-provided settings menu, with no script extender required.
 - Preserve selected mod options in named and shared presets and restore them after Workshop updates.
@@ -56,7 +57,7 @@ Unzip it anywhere and run `ExOneModLauncher.exe` from the stable
 `ExOneModLauncher` folder. The downloaded ZIP filename contains the release
 version; the application folder does not.
 
-ExOne v0.7.3 reuses the existing `bellwright-mod-launcher` user-data directory,
+ExOne v0.7.4 reuses the existing `bellwright-mod-launcher` user-data directory,
 so presets, trusted native mods, settings, and the selected game are preserved.
 Users on Bellwright Mod Launcher v0.5.8 or newer can use the normal Update
 button. The package includes a small `BellwrightModLauncher.exe` compatibility
@@ -89,7 +90,7 @@ Close the selected game before changing mod state, load order, or presets.
 
 Native mods can declare their entry DLL in `native-runtime.json`, or place x64 DLLs in a `native` folder for automatic discovery. When several DLLs are present, the launcher parses their PE import graph and loads the root mod DLL instead of its dependencies. An ambiguous package receives a one-time DLL picker. The bundled injector receives the selected DLL's absolute path and loads it directly from the mod folder; Workshop packages cannot provide their own executable injector.
 
-An ExcelsiorOne Ed25519 signature gives a payload the `Verified` status and cryptographically binds its hash, manifest, and supported Bellwright builds. Signatures are optional for community native mods. Unsigned or invalidly signed DLLs are not silently executed: the user can approve the exact version or trust future updates from that specific mod after a native-code warning.
+An ExcelsiorOne Ed25519 signature gives a payload the `Verified` status and cryptographically binds its hash, manifest, and supported Bellwright builds. Signatures are optional for Community Native mods. Community Native mods may load additional files or plugins that the launcher does not independently verify. They are not reviewed or verified by ExcelsiorOne, and are not silently executed: the user can approve the exact version or trust future updates from that specific mod after a native-code warning.
 
 Bellwright must be started while the launcher is running whenever a native mod is enabled. Launching the game directly from Steam while the launcher is not running cannot load native Workshop payloads. Launching through the launcher is the supported path.
 
@@ -99,8 +100,8 @@ Presets are separated by game and store the active Workshop/local identities,
 load order, pack order, and compatible launcher settings where applicable.
 Existing presets without a game marker remain Bellwright presets. Loading a
 preset changes the selected mod set and order, so the selected game must be
-closed. WH3 preset loading preserves additional selected local data packs that
-cannot be safely rediscovered after removal.
+closed. WH3 preset loading preserves additional selected local data packs so a
+preset does not silently switch them off.
 
 Compatible mods can ship a schema-versioned `launcher-settings.json` plus signed package or bounded `.cfg` variants inside their own folder. Variant payloads use a non-mountable `.variant` suffix until selected. The launcher validates every declared path and SHA-256 hash, stages the complete replacement set, and rolls back if a swap fails. Native DLLs read the selected config from their own mod folder; no runtime copy is created. Settings are never changed while Bellwright is running. Before launch, saved choices are reapplied when a Workshop update has restored the default package.
 

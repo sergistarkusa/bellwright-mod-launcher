@@ -87,6 +87,7 @@ test("successful updates verify restart and remove every disposable artifact", (
   assert.match(packageScript, /warhammer3-preset\.js/);
   assert.match(packageScript, /steam-workshop-thumbnails\.js/);
   assert.match(packageScript, /warhammer3-conflicts\.js/);
+  assert.match(packageScript, /warhammer3-local-packs\.js/);
   assert.match(packageScript, /native-signature\.js/);
   assert.match(packageScript, /native-discovery\.js/);
   assert.match(packageScript, /THIRD_PARTY_NOTICES\.md/);
@@ -275,9 +276,10 @@ test("WH3 is fully operable through used_mods.txt without reaching Bellwright fo
   assert.match(discovery, /activeConflictCount:\s*conflictResult\.activeConflictCount/);
   assert.match(main, /selectedGameId === "warhammer3" \? await getWarhammer3Running\(\) : bellwrightRunning/);
   assert.match(discovery, /fs\.readdir\(folderPath/);
+  assert.match(discovery, /listLocalWarhammer3ModPacks\(\{ fs, dataRoot \}\)/);
   assert.doesNotMatch(discovery, /fs\.(writeFile|rename|rm|unlink)|moveDirectory|ensureDirectory/);
   assert.match(updates, /writeWarhammer3Selection\(\{ fs, filePath: usedModsPath, mods \}\)/);
-  assert.match(updates, /source !== "workshop"/);
+  assert.match(updates, /new Set\(\["workshop", "local"\]\)\.has\(source\)/);
   assert.doesNotMatch(updates, /moveDirectory|replaceDirectory|workshopDisabledRoot|setModActiveFlag/);
   assert.match(main, /function assertBellwrightSelected\(\)/);
   assert.match(main, /ipcMain\.handle\("mods:enable",[\s\S]*?selectedGameId === "warhammer3"[\s\S]*?enableWarhammer3Mod\(payload\)[\s\S]*?assertBellwrightSelected\(\)/);
@@ -293,10 +295,46 @@ test("WH3 is fully operable through used_mods.txt without reaching Bellwright fo
   assert.match(main, /\.filter\(\(preset\) => preset\.gameId === selectedGameId\)/);
   assert.match(main, /buildWarhammer3PresetSelection\(\s*currentState,\s*preset\s*\)/s);
   assert.match(renderer, /supports\("activation"\)/);
-  assert.match(renderer, /Local data packs stay selected/);
+  assert.match(renderer, /Local pack in WH3 data/);
+  assert.doesNotMatch(renderer, /Local data packs stay selected/);
   assert.match(renderer, /Active file overlap/);
   assert.match(renderer, /Priority winner/);
   assert.match(renderer, /resolutionNote/);
+});
+
+test("missing games are shown as unavailable before the launcher touches Steam paths", () => {
+  const bellwrightState = main.match(/async function getBellwrightState\(\)[\s\S]*?\r?\n}\r?\n\r?\nfunction titleFromPackName/)?.[0] || "";
+  const warhammerState = main.match(/async function getWarhammer3State\(game\)[\s\S]*?\r?\n}\r?\n\r?\nasync function getState/)?.[0] || "";
+  const bellwrightUnavailableAt = bellwrightState.indexOf("if (!installPaths.gameInstalled)");
+  const bellwrightWriteAt = bellwrightState.indexOf("await ensureDirectory(modsRoot)");
+  const warhammerUnavailableAt = warhammerState.indexOf("if (!gameInstalled)");
+  const warhammerScanAt = warhammerState.indexOf("await getWarhammer3Running()");
+
+  assert.match(main, /function getGameNotInstalledMessage\(gameLabel\)/);
+  assert.match(main, /gameInstalled:\s*false/);
+  assert.match(main, /gameInstalled:\s*true/);
+  assert.match(main, /if \(gameInstalled\) \{\s*cachedInstallPaths = installPaths;/s);
+  assert.ok(bellwrightUnavailableAt >= 0);
+  assert.ok(bellwrightWriteAt >= 0);
+  assert.ok(bellwrightUnavailableAt < bellwrightWriteAt);
+  assert.ok(warhammerUnavailableAt >= 0);
+  assert.ok(warhammerScanAt >= 0);
+  assert.ok(warhammerUnavailableAt < warhammerScanAt);
+  assert.match(main, /async function assertBellwrightInstalled\(\)/);
+  assert.match(main, /async function assertWarhammer3Installed\(\)/);
+  assert.match(main, /ipcMain\.handle\("mods:openModsFolder"[\s\S]*?assertWarhammer3Installed\(\)[\s\S]*?assertBellwrightInstalled\(\)/);
+  assert.match(main, /async function launchBellwrightSelectedGame\(\)[\s\S]*?await assertBellwrightInstalled\(\)/);
+  assert.match(main, /async function prepareWarhammer3Launch\(\)[\s\S]*?await assertWarhammer3Installed\(\)/);
+  assert.match(renderer, /function isGameInstalled\(\) \{\s*return state\?\.gameInstalled !== false;/s);
+  assert.match(renderer, /gameState\.textContent = !gameInstalled \? "Not installed"/);
+  assert.match(renderer, /availableColumnTitle\.textContent = gameInstalled \? labels\.available \|\| "Available" : "Game not installed"/);
+  assert.match(renderer, /activeColumnTitle\.textContent = gameInstalled \? labels\.active \|\| "Active" : "No changes made"/);
+  assert.match(renderer, /No game files were created or changed\./);
+  assert.match(renderer, /!gameInstalled \|\| !supports\("openModsFolder"\)/);
+  assert.match(renderer, /!gameInstalled \|\| !supports\("launch"\)/);
+  assert.match(renderer, /!gameInstalled \|\| !supports\("modManagement"\)/);
+  assert.match(styles, /\.launchButton:disabled[\s\S]*?opacity:\s*0\.46/);
+  assert.match(styles, /\.continueButton:disabled[\s\S]*?cursor:\s*not-allowed/);
 });
 
 test("each game maps visible priority one to its verified native order", () => {
@@ -339,9 +377,14 @@ test("public release copy documents the ExOne transition and verified WH3 order"
 });
 
 test("persistent native trust explicitly covers future replacement DLLs", () => {
+  assert.match(readme, /Community Native mods are available to all authors/);
+  assert.match(readme, /Community Native mods may load additional files or plugins that the launcher does not independently verify/);
   assert.match(main, /buttons: \["Cancel", "Allow this DLL", "Trust future updates"\]/);
+  assert.match(main, /Community Native mods are not reviewed or verified by ExcelsiorOne/);
+  assert.match(main, /may load additional files or plugins that the launcher does not independently verify/);
   assert.match(main, /"Allow this DLL" approves only this exact file/);
   assert.match(main, /"Trust future updates" also approves replacement DLLs downloaded later for this same mod/);
+  assert.match(main, /choice\.response === 2 \? "item" : "version"/);
 });
 
 test("a stale state refresh cannot overwrite a newer native-runtime event", () => {

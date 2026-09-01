@@ -403,12 +403,12 @@ class NativeRuntimeManager {
     }
 
     const phase = !active ? "disabled" : !approved ? "approval-required" : "ready";
-    const label = verified ? "Verified native" : approved ? "Community native" : "Approval required";
+    const label = verified ? "Verified native" : approved ? "Community Native" : "Community Native (approval required)";
     const message = verified
       ? "Verified native payload is ready to load directly from the mod folder"
       : approved
-        ? "Community native payload is ready to load directly from the mod folder"
-        : "This mod contains unverified native code and needs user approval";
+        ? "Community Native payload is ready to load directly from the mod folder"
+        : "This Community Native mod contains unverified native code, may load additional files or plugins, and needs user approval";
     return {
       ...normalized,
       id: normalized.id,

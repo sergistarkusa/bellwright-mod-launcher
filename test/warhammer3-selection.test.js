@@ -135,3 +135,31 @@ test("disabling one Workshop mod leaves both Workshop folders and pack files unt
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("a local data mod can be deactivated and reactivated without moving its pack", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "wh3-local-toggle-test-"));
+  const dataRoot = path.join(root, "data");
+  const filePath = path.join(root, "used_mods.txt");
+  const packPath = path.join(dataRoot, "undead_diversity.pack");
+  try {
+    await fs.mkdir(dataRoot, { recursive: true });
+    await fs.writeFile(packPath, "undead diversity package", "utf8");
+    await fs.writeFile(filePath, 'mod "undead_diversity.pack";\r\n', "utf8");
+
+    await writeWarhammer3Selection({ fs, filePath, mods: [] });
+    assert.deepEqual(parseWarhammer3Selection(await fs.readFile(filePath, "utf8")).packOrder, []);
+    assert.equal(await fs.readFile(packPath, "utf8"), "undead diversity package");
+
+    await writeWarhammer3Selection({
+      fs,
+      filePath,
+      mods: [{ source: "local", packFiles: ["undead_diversity.pack"] }]
+    });
+    assert.deepEqual(parseWarhammer3Selection(await fs.readFile(filePath, "utf8")).packOrder, [
+      "undead_diversity.pack"
+    ]);
+    assert.equal(await fs.readFile(packPath, "utf8"), "undead diversity package");
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

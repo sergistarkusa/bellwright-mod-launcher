@@ -79,6 +79,7 @@ Copy-Item -LiteralPath (Join-Path $projectRoot "warhammer3-preset.js") -Destinat
 Copy-Item -LiteralPath (Join-Path $projectRoot "priority-order.js") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "steam-workshop-thumbnails.js") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "warhammer3-conflicts.js") -Destination $appRoot
+Copy-Item -LiteralPath (Join-Path $projectRoot "warhammer3-local-packs.js") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "native-runtime.js") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "native-discovery.js") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "native-signature.js") -Destination $appRoot

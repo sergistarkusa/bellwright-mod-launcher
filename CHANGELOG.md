@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.4] - 2026-09-01
+
+### Community Native mods
+
+- Make the Community Native approval dialog explicit: these mods run with the player's Windows user permissions and may load additional files or plugins that ExOne does not independently verify.
+- Keep **Verified** reserved for ExcelsiorOne-signed payloads. Community Native mods can be approved for one exact DLL or trusted for future updates from that mod, without a developer-key or submission process.
+
+### Installation detection
+
+- Show a clear **Not installed** state when Bellwright or WARHAMMER III is absent instead of exposing a Windows `EPERM` error.
+- Do not create fallback Steam folders for a missing game. Game actions remain disabled until the game is installed; Refresh detects a new Steam installation without restarting ExOne.
+
+### Total War: WARHAMMER III
+
+- Discover inactive local PFH5 mod packs directly in the game's `data` folder while excluding official release packs and always-loaded movie packs.
+- Allow local packs to be activated, deactivated, and reordered through the same atomic `used_mods.txt` workflow as Workshop mods without moving or editing any pack file.
+- Keep inactive local packs visible so a mod such as **Undead Diversity** can always be switched back on from ExOne Mod Launcher.
+
 ## [0.7.3] - 2026-08-04
 
 ### Total War: WARHAMMER III

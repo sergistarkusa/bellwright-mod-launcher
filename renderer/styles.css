@@ -385,6 +385,14 @@ p {
   transform: translateY(-1px);
 }
 
+.iconButton:disabled,
+.launchButton:disabled,
+.continueButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+  transform: none;
+}
+
 .statusStrip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

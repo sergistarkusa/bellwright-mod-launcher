@@ -33,6 +33,25 @@ function stateFor(game, mods = [], conflicts = []) {
   };
 }
 
+function missingInstallationStateFor(game) {
+  const installationMessage = `${game.label} is not installed. Install it through Steam, then click Refresh.`;
+  return {
+    ...stateFor(game),
+    gameInstalled: false,
+    installationMessage,
+    pathSummary: installationMessage,
+    latestSave: null,
+    nativeRuntime: {
+      phase: "unavailable",
+      label: "Game not installed",
+      message: installationMessage,
+      loaded: 0,
+      total: 0,
+      mods: []
+    }
+  };
+}
+
 app.whenReady().then(async () => {
   const window = new BrowserWindow({
     width: 1120,
@@ -350,10 +369,64 @@ app.whenReady().then(async () => {
     (await window.webContents.capturePage()).toPNG()
   );
 
+  const missingInstallationMetrics = [];
+  for (const game of descriptors) {
+    const missingState = missingInstallationStateFor(game);
+    const metrics = await window.webContents.executeJavaScript(`(() => {
+      closeGameMenu();
+      hideConflictTooltip();
+      state = ${JSON.stringify(missingState)};
+      render();
+      return {
+        gameId: state.game.id,
+        gameState: document.querySelector("#gameState")?.textContent,
+        pathLine: document.querySelector("#pathLine")?.textContent,
+        availableTitle: document.querySelector("#availableColumnTitle")?.textContent,
+        availableHint: document.querySelector("#availableColumnHint")?.textContent,
+        activeTitle: document.querySelector("#activeColumnTitle")?.textContent,
+        activeHint: document.querySelector("#activeColumnHint")?.textContent,
+        availableEmpty: document.querySelector("#availableEmpty")?.textContent,
+        activeEmpty: document.querySelector("#activeEmpty")?.textContent,
+        launchDisabled: document.querySelector("#launchButton")?.disabled,
+        folderDisabled: document.querySelector("#folderButton")?.disabled,
+        searchDisabled: document.querySelector("#searchInput")?.disabled,
+        presetDisabled: document.querySelector("#savePresetButton")?.disabled,
+        continueDisabled: document.querySelector("#continueButton")?.disabled,
+        continueHidden: document.querySelector("#continueButton")?.hidden,
+        refreshDisabled: document.querySelector("#refreshButton")?.disabled
+      };
+    })()`);
+    assert.equal(metrics.gameId, game.id);
+    assert.equal(metrics.gameState, "Not installed");
+    assert.equal(metrics.pathLine, missingState.installationMessage);
+    assert.equal(metrics.availableTitle, "Game not installed");
+    assert.equal(metrics.availableHint, "Install it through Steam, then click Refresh.");
+    assert.equal(metrics.activeTitle, "No changes made");
+    assert.equal(metrics.activeHint, "No game files were created or changed.");
+    assert.equal(metrics.availableEmpty, missingState.installationMessage);
+    assert.equal(metrics.activeEmpty, "No game files were created or changed.");
+    assert.equal(metrics.launchDisabled, true);
+    assert.equal(metrics.folderDisabled, true);
+    assert.equal(metrics.searchDisabled, true);
+    assert.equal(metrics.presetDisabled, true);
+    assert.equal(metrics.continueDisabled, true);
+    assert.equal(metrics.continueHidden, game.id === "bellwright");
+    assert.equal(metrics.refreshDisabled, false);
+    missingInstallationMetrics.push(metrics);
+    await window.webContents.executeJavaScript(
+      "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+    );
+    await fs.writeFile(
+      path.join(outputRoot, `game-switcher-${game.id}-not-installed.png`),
+      (await window.webContents.capturePage()).toPNG()
+    );
+  }
+
   console.log(JSON.stringify({
     bellwright: bellwrightMetrics,
     warhammer3: warhammerMetrics,
-    compact: compactMetrics
+    compact: compactMetrics,
+    missingInstallations: missingInstallationMetrics
   }, null, 2));
   window.destroy();
   app.quit();

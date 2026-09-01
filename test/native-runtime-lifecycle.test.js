@@ -218,6 +218,8 @@ test("an unsigned Workshop-style native DLL is auto-detected and can be approved
   assert.equal(first.payload, "native/CommunityMod.dll");
   assert.equal(first.identity, "workshop:3760000000");
   assert.equal(first.verified, false);
+  assert.equal(first.label, "Community Native (approval required)");
+  assert.match(first.message, /may load additional files or plugins/);
 
   await manager.approveNativeMod(first.identity, "version", first.actualHash);
   const approved = await manager.inspectMod(modRoot, true);
@@ -228,6 +230,14 @@ test("an unsigned Workshop-style native DLL is auto-detected and can be approved
   await fsPromises.writeFile(payloadPath, createMinimalX64Dll("community-v2"));
   const updated = await manager.inspectMod(modRoot, true);
   assert.equal(updated.phase, "approval-required");
+
+  await manager.approveNativeMod(updated.identity, "item", updated.actualHash);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  await fsPromises.writeFile(payloadPath, createMinimalX64Dll("community-v3"));
+  const trustedUpdate = await manager.inspectMod(modRoot, true);
+  assert.equal(trustedUpdate.phase, "ready");
+  assert.equal(trustedUpdate.approved, true);
+  assert.equal(trustedUpdate.approvalMode, "item");
 });
 
 test("a local mod cannot inherit Workshop trust by spoofing steamId in modinfo", async (t) => {
