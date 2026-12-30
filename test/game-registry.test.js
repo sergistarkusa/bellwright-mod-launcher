@@ -3,7 +3,7 @@ const test = require("node:test");
 const { DEFAULT_GAME_ID, getGame, isKnownGame, listGames, publicGame } = require("../game-registry");
 const { createGameSelectionStore } = require("../game-selection");
 
-test("game registry keeps Bellwright intact and enables every applicable WH3 capability", () => {
+test("game registry supports Continue in both games and preserves WH3 capabilities", () => {
   assert.equal(DEFAULT_GAME_ID, "bellwright");
   assert.deepEqual(listGames().map((game) => game.id), ["bellwright", "warhammer3"]);
   assert.equal(getGame("bellwright").capabilities.activation, true);
@@ -13,9 +13,13 @@ test("game registry keeps Bellwright intact and enables every applicable WH3 cap
   assert.equal(getGame("warhammer3").capabilities.presets, true);
   assert.equal(getGame("warhammer3").capabilities.openModsFolder, true);
   assert.equal(getGame("warhammer3").capabilities.launch, true);
-  assert.equal(getGame("bellwright").capabilities.continueFromLastSave, false);
+  assert.equal(getGame("bellwright").capabilities.continueFromLastSave, true);
   assert.equal(getGame("warhammer3").capabilities.continueFromLastSave, true);
-  assert.equal(getGame("bellwright").labels.continueFromLastSave, undefined);
+  assert.equal(getGame("bellwright").labels.continueFromLastSave, "Continue from last save");
+  assert.match(getGame("bellwright").labels.continueHint, /Bellwright chooses the save.*main menu by its layout.*You can switch apps/);
+  assert.doesNotMatch(getGame("bellwright").labels.continueHint, /English|Russian|OCR/i);
+  assert.match(getGame("bellwright").labels.continueToast, /switch apps/);
+  assert.equal(getGame("warhammer3").labels.continueHint, undefined);
   assert.match(getGame("warhammer3").labels.continueToast, /continuing the latest/i);
   assert.match(getGame("warhammer3").runtimeMessage, /own pack loader/i);
   assert.equal(isKnownGame("not-a-game"), false);

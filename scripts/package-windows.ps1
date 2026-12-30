@@ -17,6 +17,7 @@ $zipPath = Join-Path $releaseRoot "$archiveName.zip"
 
 & (Join-Path $PSScriptRoot "build-update-handoff.ps1")
 & (Join-Path $PSScriptRoot "build-legacy-launcher.ps1")
+& (Join-Path $PSScriptRoot "build-bellwright-menu.ps1")
 
 if (-not (Test-Path -LiteralPath (Join-Path $electronDist "electron.exe"))) {
   throw "Electron runtime not found. Run npm install first."
@@ -73,6 +74,9 @@ Copy-Item -LiteralPath (Join-Path $projectRoot "main.js") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "game-registry.js") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "game-selection.js") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "game-launch.js") -Destination $appRoot
+Copy-Item -LiteralPath (Join-Path $projectRoot "bellwright-saves.js") -Destination $appRoot
+Copy-Item -LiteralPath (Join-Path $projectRoot "bellwright-log.js") -Destination $appRoot
+Copy-Item -LiteralPath (Join-Path $projectRoot "bellwright-continue.js") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "warhammer3-saves.js") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "warhammer3-selection.js") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "warhammer3-preset.js") -Destination $appRoot
@@ -90,6 +94,7 @@ Copy-Item -LiteralPath (Join-Path $projectRoot "package.json") -Destination $app
 Copy-Item -LiteralPath (Join-Path $projectRoot "package-lock.json") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "LICENSE") -Destination $appRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "THIRD_PARTY_NOTICES.md") -Destination $appRoot
+Copy-Item -LiteralPath (Join-Path $projectRoot "BELLWRIGHT-CONTINUE.md") -Destination $outDir
 Copy-Item -LiteralPath (Join-Path $projectRoot "renderer") -Destination $appRoot -Recurse
 Copy-Item -LiteralPath (Join-Path $projectRoot "runtime") -Destination $appRoot -Recurse
 

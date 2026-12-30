@@ -204,10 +204,74 @@ test("real WH3 continue action sits immediately after Launch and uses the newest
   assert.match(main, /ipcMain\.handle\("mods:launchGame",[\s\S]*?launchSelectedGame\(\)/);
   assert.match(main, /ipcMain\.handle\("mods:continueGame",[\s\S]*?findLatestWarhammer3Save[\s\S]*?launchWarhammer3Continue[\s\S]*?directResume:\s*true/);
   assert.match(main, /latestSave = await findLatestWarhammer3Save/);
-  assert.match(gameRegistry, /bellwright:[\s\S]*?continueFromLastSave:\s*false/);
+  assert.match(gameRegistry, /bellwright:[\s\S]*?continueFromLastSave:\s*true/);
   assert.match(gameRegistry, /warhammer3:[\s\S]*?continueFromLastSave:\s*true/);
   assert.match(thirdPartyNotices, /WH3 Mod Manager[\s\S]*v2\.19\.1[\s\S]*MIT License[\s\S]*Copyright \(c\) 2022 Shazbot/);
   assert.match(styles, /\.continueButton\s*\{[^}]*white-space:\s*nowrap/s);
+});
+
+test("Bellwright Continue locks launch actions until a terminal event and does not affect WH3", async () => {
+  const vm = require("node:vm");
+  const { listGames, publicGame } = require("../game-registry");
+  const games = listGames().map(publicGame);
+  const nodes = new Map();
+  const element = () => ({
+    value: "", lastChild: {}, dataset: {}, style: { setProperty() {} }, classList: { toggle() {} },
+    addEventListener(name, fn) { this[name] = fn; },
+    setAttribute(name, value) { this[name] = value; },
+    appendChild() {}, querySelectorAll() { return []; }
+  });
+  const document = {
+    ...element(), documentElement: element(), createElement: element,
+    querySelector(key) {
+      if (!nodes.has(key)) nodes.set(key, element());
+      return nodes.get(key);
+    }
+  };
+  let current = { game: games[0], mods: [], latestSave: null, continuePending: false };
+  let report;
+  let requests = 0;
+  const bridge = {
+    onUpdateProgress() {}, onGameRunningChanged() {}, onNativeRuntimeChanged() {},
+    onBellwrightContinueStatus(fn) { report = fn; },
+    async getAppInfo() { return {}; },
+    async listGames() { return games; },
+    async listPresets() { return []; },
+    async getState() { return { ...current }; },
+    async hideTooltip() {},
+    async continueGame() { requests += 1; return { message: "Starting Bellwright" }; }
+  };
+  const sandbox = { document, window: { bellwrightMods: bridge, addEventListener() {} }, setTimeout() {}, clearTimeout() {} };
+  await vm.runInNewContext(renderer.replace("void initialize();", "initialize();"), sandbox);
+  const button = nodes.get("#continueButton");
+  const launch = nodes.get("#launchButton");
+  const refresh = nodes.get("#refreshButton");
+  assert.equal(button.hidden, false);
+  assert.equal(button.disabled, true);
+  assert.equal(launch.disabled, false);
+  current.latestSave = { name: "Tester_auto.sav", path: "C:\\Test\\Tester_auto.sav" };
+  await refresh.click();
+  assert.equal(button.disabled, false);
+  assert.match(button.title, /Bellwright chooses the save/);
+  await button.click();
+  assert.equal(button.disabled, true);
+  assert.equal(launch.disabled, true);
+  await button.click();
+  assert.equal(requests, 1);
+  report({ pending: true, message: "Waiting for menu" });
+  await refresh.click();
+  assert.equal(button.disabled, true);
+  assert.equal(nodes.get("#pathLine").textContent, "Waiting for menu");
+  report({ pending: false, error: true, message: "No menu" });
+  assert.equal(nodes.get("#toast").textContent, "No menu");
+  assert.equal(button.disabled, false);
+  assert.equal(launch.disabled, false);
+  current = { game: games[1], mods: [], latestSave: { name: "Campaign.save" } };
+  await refresh.click();
+  report({ pending: true, message: "Bellwright is busy" });
+  assert.equal(button.disabled, false);
+  assert.equal(button.title, "Continue Campaign.save");
+  assert.equal(launch.disabled, false);
 });
 
 test("Native Runtime status is shown only for games that support it", () => {
@@ -287,7 +351,7 @@ test("WH3 is fully operable through used_mods.txt without reaching Bellwright fo
   assert.match(main, /ipcMain\.handle\("mods:setLoadOrder",[\s\S]*?selectedGameId === "warhammer3"[\s\S]*?setWarhammer3LoadOrder\(payload\)[\s\S]*?assertBellwrightSelected\(\)/);
   assert.match(main, /ipcMain\.handle\("mods:openModsFolder",[\s\S]*?selectedGameId === "warhammer3"[\s\S]*?workshopRoot[\s\S]*?assertBellwrightSelected\(\)/);
   assert.match(main, /async function launchWarhammer3SelectedGame\(\)[\s\S]*?launchWarhammer3\(\{ childProcess, fs, gameRoot \}\)/);
-  assert.match(main, /async function launchBellwrightSelectedGame\(\)[\s\S]*?assertBellwrightSelected\(\)[\s\S]*?steam:\/\/rungameid\/\$\{GAME_APP_ID\}/);
+  assert.match(main, /async function launchBellwrightSelectedGame\([^)]*\)[\s\S]*?assertBellwrightSelected\(\)[\s\S]*?steam:\/\/rungameid\/\$\{GAME_APP_ID\}/);
   assert.match(main, /async function launchSelectedGame\(\)[\s\S]*?selectedGameId === "warhammer3"[\s\S]*?launchWarhammer3SelectedGame\(\)[\s\S]*?launchBellwrightSelectedGame\(\)/);
   assert.doesNotMatch(presetHandlers, /assertBellwrightSelected\(\)/);
   assert.match(main, /const WARHAMMER3_PRESET_SHARE_PREFIX = "EX1W3:"/);
@@ -323,7 +387,7 @@ test("missing games are shown as unavailable before the launcher touches Steam p
   assert.match(main, /async function assertBellwrightInstalled\(\)/);
   assert.match(main, /async function assertWarhammer3Installed\(\)/);
   assert.match(main, /ipcMain\.handle\("mods:openModsFolder"[\s\S]*?assertWarhammer3Installed\(\)[\s\S]*?assertBellwrightInstalled\(\)/);
-  assert.match(main, /async function launchBellwrightSelectedGame\(\)[\s\S]*?await assertBellwrightInstalled\(\)/);
+  assert.match(main, /async function launchBellwrightSelectedGame\([^)]*\)[\s\S]*?await assertBellwrightInstalled\(\)/);
   assert.match(main, /async function prepareWarhammer3Launch\(\)[\s\S]*?await assertWarhammer3Installed\(\)/);
   assert.match(renderer, /function isGameInstalled\(\) \{\s*return state\?\.gameInstalled !== false;/s);
   assert.match(renderer, /gameState\.textContent = !gameInstalled \? "Not installed"/);

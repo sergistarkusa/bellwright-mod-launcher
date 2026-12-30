@@ -39,7 +39,7 @@ function createMinimalX64Dll(marker = "") {
 test("closing the launcher cannot cancel a pending native-runtime injection", () => {
   const launchHandler = main.match(/ipcMain\.handle\("mods:launchGame"[\s\S]*?\n}\);/)?.[0] || "";
   const bellwrightLaunch = main.match(
-    /async function launchBellwrightSelectedGame\(\)[\s\S]*?\r?\n}\r?\n\r?\nasync function launchSelectedGame/
+    /async function launchBellwrightSelectedGame\(resume = false\)[\s\S]*?\r?\n}\r?\n\r?\nasync function launchSelectedGame/
   )?.[0] || "";
   const closeHandler = main.match(/app\.on\("window-all-closed"[\s\S]*?\n}\);/)?.[0] || "";
 

@@ -3,6 +3,11 @@
 Windows multi-game mod launcher by ExcelsiorOne. Bellwright and Total War:
 WARHAMMER III are supported through one stable, game-aware interface.
 
+**New in 1.0** · Choose **Continue from last save** in Bellwright to go
+straight to your campaign with your selected mods. You can switch apps
+while the game loads. [Download for Windows](https://github.com/sergistarkusa/bellwright-mod-launcher/releases/latest)
+or click **Update** in an existing installation.
+
 It shows installed mods in two compact columns:
 
 - **Available**: discovered but unselected mods
@@ -25,6 +30,16 @@ Use the game name in the main header to switch games.
 - Open the relevant Bellwright or WH3 mod folder.
 - Launch Bellwright through Steam or launch WH3 directly with its verified
   `used_mods.txt;` argument.
+- Choose **Continue from last save** in Bellwright to resume the active profile.
+  ExOne checks the standard menu layout and the current Steam profile's saves.
+  There is no language list or Windows OCR pack to configure. A changed
+  layout or an unconfirmed profile can leave you at the menu.
+  ExOne holds a frame of Bellwright's own startup screen over Early Access
+  and the main menu, then fades back to the game when the world loads.
+  You can use other apps while the save loads. ExOne targets the verified
+  game window in the background and hides its cover when you switch apps.
+  Moving, clicking or scrolling on the cover doesn't cancel Continue.
+  Regular **Launch** still shows the menus. See [Bellwright Continue](BELLWRIGHT-CONTINUE.md).
 - Continue the newest WARHAMMER III save directly with the selected mods by
   using the verified `game_startup_mode campaign_load "<save>" ; used_mods.txt;`
   argument sequence. The mechanism is based on the open-source WH3 Mod Manager
@@ -51,16 +66,21 @@ Use the game name in the main header to switch games.
 
 ## Download
 
-Use the latest Windows portable ZIP from the GitHub Releases page.
+Get the Windows portable ZIP from [GitHub Releases](https://github.com/sergistarkusa/bellwright-mod-launcher/releases/latest).
+The [Steam Workshop companion](https://steamcommunity.com/sharedfiles/filedetails/?id=3760727965)
+provides information and release notes. A Workshop subscription alone does
+not install the launcher.
 
 Unzip it anywhere and run `ExOneModLauncher.exe` from the stable
 `ExOneModLauncher` folder. The downloaded ZIP filename contains the release
 version; the application folder does not.
 
-ExOne v0.7.4 reuses the existing `bellwright-mod-launcher` user-data directory,
+ExOne v1.0.0 reuses the existing `bellwright-mod-launcher` user-data directory,
 so presets, trusted native mods, settings, and the selected game are preserved.
+ExOne checks for new releases at startup.
 Users on Bellwright Mod Launcher v0.5.8 or newer can use the normal Update
-button. The package includes a small `BellwrightModLauncher.exe` compatibility
+button. On v0.5.7 or older, install the ZIP manually once.
+The package includes a small `BellwrightModLauncher.exe` compatibility
 launcher so existing shortcuts and the v0.6.1 updater transition safely to
 `ExOneModLauncher.exe`.
 

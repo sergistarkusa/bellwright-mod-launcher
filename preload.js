@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("bellwrightMods", {
   selectGame: (gameId) => ipcRenderer.invoke("games:select", gameId),
   onGameRunningChanged: (callback) => ipcRenderer.on("mods:gameRunningChanged", (_event, gameRunning) => callback(gameRunning)),
   onNativeRuntimeChanged: (callback) => ipcRenderer.on("mods:nativeRuntimeChanged", (_event, status) => callback(status)),
+  onBellwrightContinueStatus: (callback) => ipcRenderer.on("mods:bellwrightContinueStatus", (_event, status) => callback(status)),
   enable: (payload) => ipcRenderer.invoke("mods:enable", payload),
   disable: (payload) => ipcRenderer.invoke("mods:disable", payload),
   setLoadOrder: (payload) => ipcRenderer.invoke("mods:setLoadOrder", payload),

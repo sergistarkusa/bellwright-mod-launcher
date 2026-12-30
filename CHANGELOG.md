@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0] - 2026-12-30
+
+### Bellwright
+
+- Choose **Continue from last save** to return to your campaign with your active mods. ExOne waits for the Steam profile, save list and selected native mods, then uses Bellwright’s own Continue action.
+- Keep Bellwright’s startup image on screen while ExOne handles the Early Access notice and main menu. You can switch apps during loading. Moving the mouse, clicking or scrolling on the startup image no longer interrupts Continue.
+- Recognize the standard menu by its layout across languages, without installing OCR packs. ExOne checks three frames before sending each command to the game window and confirms the save load in the game log.
+- Use **Launch** for the usual menus. WARHAMMER III keeps its existing launch options.
+
 ## [0.7.4] - 2026-09-01
 
 ### Community Native mods

@@ -11,6 +11,8 @@ const { DEFAULT_GAME_ID, getGame, isKnownGame, listGames, publicGame } = require
 const { createGameSelectionStore } = require("./game-selection");
 const { launchWarhammer3, launchWarhammer3Continue } = require("./game-launch");
 const { findLatestWarhammer3Save } = require("./warhammer3-saves");
+const { findLatestBellwrightSave } = require("./bellwright-saves");
+const { BellwrightContinue, openLoadingScreen } = require("./bellwright-continue");
 const { parseWarhammer3Selection, writeWarhammer3Selection } = require("./warhammer3-selection");
 const { buildWarhammer3PresetSelection } = require("./warhammer3-preset");
 const { createWorkshopThumbnailResolver } = require("./steam-workshop-thumbnails");
@@ -80,6 +82,24 @@ let gameSelectionStore = null;
 let selectedGameId = DEFAULT_GAME_ID;
 let workshopThumbnailResolverPromise = null;
 let warhammer3ConflictAnalyzer = null;
+let bellwrightLaunchInFlight = false;
+const savedRoot = path.join(getLocalAppDataPath(), "Bellwright", "Saved");
+const menuHelper = path.join(__dirname, "runtime", "BellwrightMenu.exe");
+const bellwrightContinue = new BellwrightContinue({
+  fs, savedRoot, helperPath: menuHelper, openScreen: openLoadingScreen,
+  trace: line => {
+    const file = path.join(app.getPath("userData"), "bellwright-continue.log");
+    const entry = new Date().toISOString() + " " + line + "\n";
+    // One launch per log. Do not persist images, recognized text or save names.
+    if (line.startsWith("event=start ")) fsNative.writeFileSync(file, entry);
+    else fsNative.appendFileSync(file, entry);
+  },
+  notify: status => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("mods:bellwrightContinueStatus", status);
+    }
+  }
+});
 
 // Preserve every existing preset, trust decision, setting, and selected game
 // while changing the visible product name.
@@ -298,12 +318,14 @@ async function pollGameRunning() {
     if (nativeRuntimeManager) {
       const activeModFolders = bellwrightRunning ? await getActiveModFolders() : [];
       await nativeRuntimeManager.handleProcess(gameProcess, activeModFolders);
+      await bellwrightContinue.poll(gameProcess, nativeRuntimeManager.getStatus());
     }
     if (!bellwrightRunning && !mainWindow && Date.now() >= keepAliveForGameLaunchUntil) {
       app.quit();
     }
   } catch (error) {
     console.error("Game process watcher failed:", error);
+    bellwrightContinue.finish("Game monitoring failed. Check Bellwright before continuing.");
     if (nativeRuntimeManager) {
       nativeRuntimeManager.setStatus({
         phase: "failed",
@@ -418,7 +440,7 @@ app.whenReady().then(async () => {
   nativeRuntimeManager = new NativeRuntimeManager({
     userDataPath: app.getPath("userData"),
     bundledInjectorPath: path.join(__dirname, "runtime", "BellwrightNativeInjector.exe"),
-    gameLogPath: path.join(getLocalAppDataPath(), "Bellwright", "Saved", "Logs", "Bellwright.log"),
+    gameLogPath: path.join(savedRoot, "Logs", "Bellwright.log"),
     resolveGameExecutablePath: async () => {
       const { gameRoot } = await getInstallPaths();
       return path.join(gameRoot, "Binaries", "Win64", "BellwrightGame-Win64-Shipping.exe");
@@ -1164,6 +1186,8 @@ async function getBellwrightState() {
     };
   }
   const gameRunning = await getGameRunning();
+  // Discovery is optional. An inaccessible save folder must not break mod management.
+  const latestSave = await findLatestBellwrightSave({ fs, savedRoot }).catch(() => null);
   await ensureDirectory(modsRoot);
   await ensureDirectory(disabledRoot);
   await ensureDirectory(workshopDisabledRoot);
@@ -1289,6 +1313,8 @@ async function getBellwrightState() {
     modLoadOrderPath: getModLoadOrderPath(),
     appId: GAME_APP_ID,
     gameRunning,
+    latestSave,
+    continuePending: bellwrightContinue.pending,
     nativeRuntime,
     mods,
     conflicts,
@@ -1605,6 +1631,7 @@ async function setSelectedGame(gameId) {
   if (!isKnownGame(gameId)) {
     throw new Error("Unknown game selection.");
   }
+  if (gameId !== "bellwright") bellwrightContinue.finish("Automatic Continue cancelled on game switch.");
   selectedGameId = gameSelectionStore ? await gameSelectionStore.set(gameId) : gameId;
   lastKnownSelectedGameRunning = null;
   return getState();
@@ -3054,19 +3081,45 @@ async function launchWarhammer3SelectedGame() {
   return launchWarhammer3({ childProcess, fs, gameRoot });
 }
 
-async function launchBellwrightSelectedGame() {
+async function launchBellwrightSelectedGame(resume = false) {
   assertBellwrightSelected();
-  await assertBellwrightInstalled();
-  await applySavedVariantSelections();
-  const currentState = await getState();
-  for (const mod of currentState.mods.filter((candidate) => candidate.status === "active" && candidate.nativeRuntime)) {
-    await authorizeNativeRuntimeForMod(mod);
+  if (bellwrightLaunchInFlight || bellwrightContinue.pending || (resume && Date.now() < keepAliveForGameLaunchUntil)) {
+    throw new Error("Bellwright is already starting.");
   }
-  // Native runtimes are injected only after Bellwright reaches the main menu.
-  // Keep the process watcher alive if the user closes the launcher meanwhile.
-  keepAliveForGameLaunchUntil = Date.now() + 120000;
-  await shell.openExternal(`steam://rungameid/${GAME_APP_ID}`);
-  return true;
+  bellwrightLaunchInFlight = true;
+  try {
+    const { gameExecutablePath } = await assertBellwrightInstalled();
+    if (await getGameRunning()) throw new Error("Bellwright is already running.");
+    if (resume && !(await exists(menuHelper))) {
+      throw new Error("The Bellwright menu helper is missing. Use Launch.");
+    }
+    await applySavedVariantSelections();
+    const currentState = await getBellwrightState();
+    if (resume && !currentState.latestSave) throw new Error("No Bellwright saves were found.");
+    const active = currentState.mods.filter(mod => mod.status === "active" && mod.nativeRuntime);
+    for (const mod of active) await authorizeNativeRuntimeForMod(mod);
+    if (await getGameRunning()) throw new Error("Bellwright is already running.");
+    assertBellwrightSelected();
+    if (resume) {
+      bellwrightContinue.start({
+        executable: gameExecutablePath,
+        expectedMods: active.map(mod => mod.nativeRuntime.identity || mod.nativeRuntime.id)
+      });
+    }
+    // Preserve the normal Steam launch, including ExOne's native mod watcher.
+    keepAliveForGameLaunchUntil = Date.now() + 120000;
+    try {
+      await shell.openExternal(`steam://rungameid/${GAME_APP_ID}`);
+    } catch (error) {
+      keepAliveForGameLaunchUntil = 0;
+      bellwrightContinue.finish("Steam could not launch Bellwright.");
+      throw error;
+    }
+    if (!resume) return true;
+    return { launched: true, directResume: false, gameId: "bellwright", message: getGame("bellwright").labels.continueToast };
+  } finally {
+    bellwrightLaunchInFlight = false;
+  }
 }
 
 async function launchSelectedGame() {
@@ -3081,8 +3134,9 @@ ipcMain.handle("mods:launchGame", async () => {
 });
 
 ipcMain.handle("mods:continueGame", async () => {
+  if (selectedGameId === "bellwright") return launchBellwrightSelectedGame(true);
   if (selectedGameId !== "warhammer3") {
-    throw new Error("Continue from last save is currently supported only for Total War: WARHAMMER III.");
+    throw new Error("Continue from last save is unavailable for this game.");
   }
   const latestSave = await findLatestWarhammer3Save({ fs, appDataPath: app.getPath("appData") });
   if (!latestSave) {

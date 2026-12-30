@@ -2,6 +2,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { app, BrowserWindow } = require("electron");
+const { listGames, publicGame } = require("../game-registry");
+const packageInfo = require("../package.json");
 
 const projectRoot = path.resolve(__dirname, "..");
 const outputRoot = path.resolve(projectRoot, "..", "_build", "LauncherLayoutTests");
@@ -13,7 +15,7 @@ function stateFor(game, mods = [], conflicts = []) {
         path: "C:\\Users\\Tester\\AppData\\Roaming\\The Creative Assembly\\Warhammer3\\save_games\\Wissenland & Nuln_Quick Save.121311096706.save",
         lastChanged: 300
       }
-    : null;
+    : { name: "Tester_auto.sav", path: "C:\\Test\\Tester_auto.sav", mtimeMs: 300 };
   return {
     game,
     gameRoot: "",
@@ -22,6 +24,7 @@ function stateFor(game, mods = [], conflicts = []) {
     modLoadOrderPath: "",
     appId: game.id === "warhammer3" ? "1142710" : "1812450",
     gameRunning: false,
+    continuePending: false,
     latestSave,
     nativeRuntime: { phase: "idle", label: "Idle", message: "", loaded: 0, total: 0, mods: [] },
     mods,
@@ -52,6 +55,31 @@ function missingInstallationStateFor(game) {
   };
 }
 
+function bellwrightPreview(game) {
+  const mods = [
+    {
+      title: "Faster Town NPCs", folderName: "3755403578", modName: "FasterTownNPCs",
+      source: "workshop", status: "active", loadOrderIndex: 0
+    },
+    {
+      title: "Settlement Immigration", folderName: "SettlementImmigration",
+      source: "local", status: "active", loadOrderIndex: 1
+    },
+    {
+      title: "Free Travel Signs", folderName: "FreeTravelSigns",
+      source: "local", status: "disabled"
+    },
+    {
+      title: "Spoiled Food Decay", folderName: "AutomaticSpoiledFoodDecay",
+      source: "local", status: "disabled"
+    }
+  ];
+  return {
+    ...stateFor(game, mods),
+    pathSummary: "Continue from last save · Sample mods and save"
+  };
+}
+
 app.whenReady().then(async () => {
   const window = new BrowserWindow({
     width: 1120,
@@ -68,67 +96,37 @@ app.whenReady().then(async () => {
   await new Promise((resolve) => setTimeout(resolve, 250));
   await fs.mkdir(outputRoot, { recursive: true });
 
-  const descriptors = [
-    {
-      id: "bellwright",
-      label: "Bellwright",
-      launcherTitle: "Bellwright Mod Launcher",
-      logoAsset: "./assets/games/bellwright-icon.png",
-      accent: "#d9b45f",
-      accentSecondary: "#7fb0a4",
-      capabilities: {
-        modManagement: true,
-        activation: true,
-        loadOrder: true,
-        presets: true,
-        modSettings: true,
-        nativeRuntime: true,
-        openModsFolder: true,
-        launch: true,
-        continueFromLastSave: false
-      },
-      labels: {
-        available: "Available",
-        availableHint: "Installed but not active",
-        active: "Active",
-        activeHint: "Loaded by Bellwright · #1 is highest priority",
-        searchPlaceholder: "Search mods",
-        launch: "Launch"
-      }
-    },
-    {
-      id: "warhammer3",
-      label: "Total War: WARHAMMER III",
-      launcherTitle: "WARHAMMER III Mod Launcher",
-      logoAsset: "./assets/games/warhammer3-icon.png",
-      accent: "#b7524a",
-      accentSecondary: "#b9a06a",
-      capabilities: {
-        modManagement: true,
-        activation: true,
-        loadOrder: true,
-        presets: true,
-        modSettings: false,
-        nativeRuntime: false,
-        openModsFolder: true,
-        launch: true,
-        continueFromLastSave: true
-      },
-      labels: {
-        available: "Workshop mods",
-        availableHint: "Subscribed in Steam Workshop, not selected",
-        active: "Selected mods",
-        activeHint: "Priority: #1 at the top wins conflicts",
-        searchPlaceholder: "Search Workshop mods",
-        launch: "Launch",
-        continueFromLastSave: "Continue from last save",
-        continueToast: "WARHAMMER III is resuming the latest save."
-      }
-    }
-  ];
+  const descriptors = listGames().map(publicGame);
+
+  // The hidden window has no launcher preload. Supply fixture data only.
+  const preview = await window.webContents.executeJavaScript(`(async () => {
+    games = ${JSON.stringify(descriptors)};
+    appVersion.textContent = ${JSON.stringify("v" + packageInfo.version)};
+    state = ${JSON.stringify(bellwrightPreview(descriptors[0]))};
+    closeGameMenu();
+    render();
+    renderPresets();
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return {
+      version: appVersion.textContent,
+      menuClosed: gameSwitcherMenu.hidden,
+      ready: !continueButton.hidden && !continueButton.disabled,
+      active: activeList.querySelectorAll(".modCard").length,
+      available: availableList.querySelectorAll(".modCard").length
+    };
+  })()`);
+  assert.deepEqual(preview, {
+    version: "v" + packageInfo.version, menuClosed: true, ready: true, active: 2, available: 2
+  });
+  // Hidden Electron windows can take an extra compositor frame on high-DPI screens.
+  await new Promise(resolve => setTimeout(resolve, 550));
+  await fs.writeFile(
+    path.join(outputRoot, "bellwright-continue-preview.png"),
+    (await window.webContents.capturePage()).resize({ width: 1108, quality: "best" }).toPNG()
+  );
 
   await window.webContents.executeJavaScript(`
-    games = ${JSON.stringify(descriptors)};
     state = ${JSON.stringify(stateFor(descriptors[0]))};
     render();
   `);
@@ -163,7 +161,9 @@ app.whenReady().then(async () => {
       statusColumnWidths: visibleStatusRects.map((rect) => rect.width),
       statusLastRight: visibleStatusRects.at(-1).right,
       statusStripRight: statusStripRect.right,
-      continueHidden: document.querySelector("#continueButton").hidden
+      continueHidden: document.querySelector("#continueButton").hidden,
+      continueDisabled: document.querySelector("#continueButton").disabled,
+      continueTitle: document.querySelector("#continueButton").title
     };
   })()`);
   assert.equal(bellwrightMetrics.applicationTitle, "ExOne Mod Launcher");
@@ -179,11 +179,47 @@ app.whenReady().then(async () => {
   assert.equal(bellwrightMetrics.visibleStatusCount, 5);
   assert.ok(Math.max(...bellwrightMetrics.statusColumnWidths) - Math.min(...bellwrightMetrics.statusColumnWidths) <= 1);
   assert.ok(Math.abs(bellwrightMetrics.statusLastRight - bellwrightMetrics.statusStripRight) <= 1);
-  assert.equal(bellwrightMetrics.continueHidden, true);
+  assert.equal(bellwrightMetrics.continueHidden, false);
+  assert.equal(bellwrightMetrics.continueDisabled, false);
+  assert.match(bellwrightMetrics.continueTitle, /Bellwright chooses the save.*main menu by its layout.*You can switch apps/);
+  assert.match(bellwrightMetrics.continueTitle, /Tester_auto\.sav/);
   await fs.writeFile(
     path.join(outputRoot, "game-switcher-bellwright.png"),
     (await window.webContents.capturePage()).toPNG()
   );
+
+  const resumeChecks = await window.webContents.executeJavaScript(`(() => {
+    closeGameMenu();
+    const button = document.querySelector("#continueButton");
+    const launch = document.querySelector("#launchButton");
+    const snapshot = () => [button.disabled, launch.disabled, button.getAttribute("aria-busy")];
+    state.latestSave = null;
+    render();
+    const noSaves = snapshot();
+    state.latestSave = { name: "Current profile" };
+    state.continuePending = true;
+    render();
+    const restored = snapshot();
+    state.continuePending = false;
+    handleBellwrightContinueStatus({ pending: true, message: "Waiting for the menu" });
+    render();
+    const waiting = snapshot();
+    const progress = document.querySelector("#pathLine").textContent;
+    handleBellwrightContinueStatus({ pending: false, message: "Check the game", error: true });
+    const stopped = snapshot();
+    const error = document.querySelector("#toast").classList.contains("error");
+    document.querySelector("#toast").hidden = true;
+    state.gameRunning = true;
+    render();
+    return { noSaves, restored, waiting, progress, stopped, error, running: snapshot() };
+  })()`);
+  assert.deepEqual(resumeChecks.noSaves, [true, false, "false"]);
+  assert.deepEqual(resumeChecks.restored, [true, true, "true"]);
+  assert.deepEqual(resumeChecks.waiting, [true, true, "true"]);
+  assert.equal(resumeChecks.progress, "Waiting for the menu");
+  assert.deepEqual(resumeChecks.stopped, [false, false, "false"]);
+  assert.equal(resumeChecks.error, true);
+  assert.deepEqual(resumeChecks.running, [true, true, "false"]);
 
   const warhammerMods = [
     {
@@ -410,7 +446,7 @@ app.whenReady().then(async () => {
     assert.equal(metrics.searchDisabled, true);
     assert.equal(metrics.presetDisabled, true);
     assert.equal(metrics.continueDisabled, true);
-    assert.equal(metrics.continueHidden, game.id === "bellwright");
+    assert.equal(metrics.continueHidden, false);
     assert.equal(metrics.refreshDisabled, false);
     missingInstallationMetrics.push(metrics);
     await window.webContents.executeJavaScript(
@@ -423,7 +459,9 @@ app.whenReady().then(async () => {
   }
 
   console.log(JSON.stringify({
+    preview,
     bellwright: bellwrightMetrics,
+    resumeChecks,
     warhammer3: warhammerMetrics,
     compact: compactMetrics,
     missingInstallations: missingInstallationMetrics

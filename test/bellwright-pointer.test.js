@@ -1,0 +1,34 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+test("Bellwright Continue never moves or injects input into the desktop pointer", () => {
+  const helper = fs.readFileSync(path.join(__dirname, "../runtime/BellwrightMenu.cs"), "utf8");
+  const screen = fs.readFileSync(path.join(__dirname, "../runtime/BellwrightLoading.cs"), "utf8");
+  assert.doesNotMatch(screen, /PostMessage|SendInput|SetCursorPos|SetForegroundWindow|mouse_event|keybd_event/);
+  assert.match(screen, /p\.Parent = gameOwner/);
+  assert.match(screen, /SetWindowPos\(Handle,/);
+  assert.doesNotMatch(screen, /OnMouseDown|stop=dismissed|GetLastInputInfo|TakeoverControlDown/);
+  assert.match(screen, /message\.Msg >= 0x0201 && message\.Msg <= 0x020E/);
+  assert.match(screen, /screen\.Hide\(\)/);
+  assert.match(helper, /var window = process\.MainWindowHandle/);
+  assert.doesNotMatch(helper, /CopyFromScreen|SetForegroundWindow|SendInput/);
+  assert.match(helper, /if \(window != GetForegroundWindow\(\)\) return true/);
+  assert.match(helper, /if \(!background && WindowFromPoint\(screen\) != visible\)/);
+  assert.match(helper, /GetWindowThreadProcessId\(window, out owner\).*owner != pid/);
+  const sending = helper.slice(helper.indexOf("if (!PostMessage(window, 0x0100"));
+  assert.doesNotMatch(sending, /return "deferred"/);
+  assert.doesNotMatch(helper, /Set(?:Physical)?CursorPos|SendInput|mouse_event|ClipCursor|ShowCursor|Cursor\.Position\s*=/i);
+  const compiled = fs.readFileSync(path.join(__dirname, "../runtime/BellwrightMenu.exe")).toString("latin1");
+  assert.doesNotMatch(compiled, /Set(?:Physical)?CursorPos|SendInput|mouse_event|ClipCursor|ShowCursor/i);
+  assert.match(helper, /GetForegroundWindow\(\)/);
+  assert.match(helper, /WindowFromPoint\(screen\) != visible/);
+  assert.match(helper, /IntPtr visible = loading == IntPtr.Zero \? window : loading/);
+  assert.match(helper, /GetWindowThreadProcessId\(loading, out owner\) == 0\) return "deferred";\s*if \(owner != loadingPid\) return Cancel\("owner"\)/);
+  assert.match(helper, /new BellwrightWindowCapture\(window, area\)/);
+  assert.match(helper, /if \(probe\) return "probe-only"/);
+  assert.doesNotMatch(helper, /WM_LBUTTON|WM_MOUSEMOVE|PostMessage\(window, 0x020/);
+  assert.match(helper, /PostMessage\(window, 0x0100, enter,/);
+  assert.match(helper, /PostMessage\(window, 0x0101, enter,/);
+});

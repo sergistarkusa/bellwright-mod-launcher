@@ -1,7 +1,7 @@
 {
   "name": "bellwright-mod-launcher",
   "productName": "ExOne Mod Launcher",
-  "version": "0.7.4",
+  "version": "1.0.0",
   "description": "Multi-game mod launcher for Bellwright and Total War: WARHAMMER III by ExcelsiorOne.",
   "main": "main.js",
   "repository": {

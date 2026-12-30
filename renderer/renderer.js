@@ -89,6 +89,7 @@ let launcherUpdateSupported = false;
 let launcherUpdateRepo = "GitHub";
 let latestNativeRuntime = null;
 let nativeRuntimeRevision = 0;
+let bellwrightContinueStatus = null;
 let games = [];
 
 const icons = {
@@ -120,6 +121,22 @@ function supports(capability) {
 
 function isGameInstalled() {
   return state?.gameInstalled !== false;
+}
+
+function isBellwrightContinuePending() {
+  // A status event can arrive while an older getState() response is in flight.
+  return currentGame().id === "bellwright" && Boolean(bellwrightContinueStatus?.pending ?? state?.continuePending);
+}
+
+function handleBellwrightContinueStatus(status) {
+  bellwrightContinueStatus = status;
+  if (state?.game?.id !== "bellwright") {
+    return;
+  }
+  render();
+  if (status.message) {
+    showToast(status.message, Boolean(status.error));
+  }
 }
 
 function gameLogoHtml(game) {
@@ -351,18 +368,20 @@ function askConfirm(title, message, confirmText = "OK") {
 function setBusy(value) {
   busy = value;
   const gameInstalled = isGameInstalled();
+  const continuing = isBellwrightContinuePending();
+  const gameInUse = Boolean(state?.gameRunning) || continuing;
   refreshButton.disabled = value;
   folderButton.disabled = value || !gameInstalled || !supports("openModsFolder");
-  launchButton.disabled = value || !gameInstalled || !supports("launch") || Boolean(state?.gameRunning);
+  launchButton.disabled = value || !gameInstalled || !supports("launch") || gameInUse;
   continueButton.disabled =
     value ||
     !gameInstalled ||
     !supports("continueFromLastSave") ||
-    Boolean(state?.gameRunning) ||
+    gameInUse ||
     !state?.latestSave;
   savePresetButton.disabled = value || !gameInstalled || !supports("presets");
-  updateButton.disabled = value;
-  loadPresetButton.disabled = value || !gameInstalled || !supports("presets") || !presetSelect.value || !state || state.gameRunning;
+  updateButton.disabled = value || continuing;
+  loadPresetButton.disabled = value || !gameInstalled || !supports("presets") || !presetSelect.value || !state || gameInUse;
   sharePresetButton.disabled = value || !gameInstalled || !supports("presets") || !presetSelect.value;
   importPresetButton.disabled = value || !gameInstalled || !supports("presets");
   deletePresetButton.disabled = value || !gameInstalled || !supports("presets") || !presetSelect.value;
@@ -370,16 +389,16 @@ function setBusy(value) {
   searchInput.disabled = value || !gameInstalled || !supports("modManagement");
   document.querySelectorAll(".toggleButton").forEach((button) => {
     button.disabled =
-      value || !gameInstalled || !supports("activation") || state?.gameRunning || button.dataset.blocked === "true";
+      value || !gameInstalled || !supports("activation") || gameInUse || button.dataset.blocked === "true";
   });
   document.querySelectorAll(".orderButton").forEach((button) => {
-    button.disabled = value || !gameInstalled || !supports("loadOrder") || state?.gameRunning || button.dataset.blocked === "true";
+    button.disabled = value || !gameInstalled || !supports("loadOrder") || gameInUse || button.dataset.blocked === "true";
   });
   document.querySelectorAll(".settingsButton").forEach((button) => {
-    button.disabled = value || !gameInstalled || !supports("modSettings");
+    button.disabled = value || !gameInstalled || !supports("modSettings") || continuing;
   });
   document.querySelectorAll(".modCard").forEach((card) => {
-    card.draggable = !(value || !gameInstalled || !supports("activation") || state?.gameRunning);
+    card.draggable = !(value || !gameInstalled || !supports("activation") || gameInUse);
   });
   if (!value && pendingGameRunningState !== null) {
     queueMicrotask(flushPendingGameRunningState);
@@ -563,7 +582,7 @@ async function loadAppInfo() {
   try {
     const appInfo = await window.bellwrightMods.getAppInfo();
     aboutMaker.textContent = appInfo.maker || "ExcelsiorOne";
-    appVersion.textContent = `v${appInfo.version || "0.1.0"}`;
+    appVersion.textContent = appInfo.version ? `v${appInfo.version}` : "";
     donateButton.disabled = !appInfo.donateUrl;
     donateButton.title = appInfo.donateUrl ? "Support ExcelsiorOne" : "Ko-fi link is not configured";
     discordButton.disabled = !appInfo.discordUrl;
@@ -801,26 +820,29 @@ function render() {
   searchInput.placeholder = labels.searchPlaceholder || "Search mods";
   folderButton.title = gameInstalled ? labels.folderTitle || "Open mods folder" : installationMessage;
   folderButton.setAttribute("aria-label", folderButton.title);
+  const continuing = isBellwrightContinuePending();
+  const progress = bellwrightContinueStatus?.message || "Waiting for Bellwright to continue.";
+  const unavailable = !gameInstalled ? installationMessage
+    : continuing ? progress
+    : state.gameRunning ? `${game.label} is already running` : "";
   launchButton.lastChild.textContent = ` ${labels.launch || "Launch"}`;
-  launchButton.title = !gameInstalled
-    ? installationMessage
-    : state.gameRunning
-      ? `${game.label} is already running`
-      : `Launch ${game.label}`;
+  launchButton.title = unavailable || `Launch ${game.label}`;
   continueButton.hidden = !supports("continueFromLastSave");
-  continueButton.lastChild.textContent = ` ${labels.continueFromLastSave || "Continue from last save"}`;
-  continueButton.title = !gameInstalled
-    ? installationMessage
-    : state.gameRunning
-      ? `${game.label} is already running`
-      : state.latestSave
-        ? `Continue ${state.latestSave.name}`
-        : `No ${game.label} saves found`;
+  continueButton.lastChild.textContent = continuing ? " Continuing…" : ` ${labels.continueFromLastSave || "Continue from last save"}`;
+  continueButton.setAttribute("aria-busy", String(continuing));
+  if (unavailable || !state.latestSave) {
+    continueButton.title = unavailable || `No ${game.label} saves found`;
+  } else if (labels.continueHint) {
+    const preview = state.latestSave.path ? `\nNewest file on disk — ${state.latestSave.name}` : "";
+    continueButton.title = labels.continueHint + preview;
+  } else {
+    continueButton.title = `Continue ${state.latestSave.name}`;
+  }
   shareCodeInput.placeholder = game.id === "warhammer3" ? "Paste EX1W3 preset code" : "Paste BWL1 preset code";
   shareCodeInput.setAttribute("aria-label", `${game.label} preset share code`);
   searchInput.title = gameInstalled ? "" : installationMessage;
-  pathLine.textContent = state.pathSummary || `Local: ${state.modsRoot} | Workshop: ${state.workshopRoot}`;
-  gameState.textContent = !gameInstalled ? "Not installed" : state.gameRunning ? "Running" : "Closed";
+  pathLine.textContent = continuing ? progress : state.pathSummary || `Local: ${state.modsRoot} | Workshop: ${state.workshopRoot}`;
+  gameState.textContent = !gameInstalled ? "Not installed" : state.gameRunning ? "Running" : continuing ? "Starting" : "Closed";
   gameState.style.color = !gameInstalled ? "var(--danger)" : state.gameRunning ? "var(--danger)" : "var(--ok)";
   activeCount.textContent = activeMods.length;
   availableCount.textContent = availableMods.length;
@@ -1544,7 +1566,7 @@ folderButton.addEventListener("click", async () => {
 });
 
 launchButton.addEventListener("click", async () => {
-  if (!supports("launch")) {
+  if (!supports("launch") || isBellwrightContinuePending()) {
     return;
   }
   if (state?.gameRunning) {
@@ -1561,7 +1583,7 @@ launchButton.addEventListener("click", async () => {
 });
 
 continueButton.addEventListener("click", async () => {
-  if (!supports("continueFromLastSave")) {
+  if (!supports("continueFromLastSave") || isBellwrightContinuePending()) {
     return;
   }
   const game = currentGame();
@@ -1575,8 +1597,14 @@ continueButton.addEventListener("click", async () => {
   }
   try {
     setBusy(true);
+    const previous = bellwrightContinueStatus;
     const result = await window.bellwrightMods.continueGame();
-    showToast(result?.message || game.labels?.continueToast || `Continuing ${state.latestSave.name}.`);
+    const message = result?.message || game.labels?.continueToast || `Continuing ${state.latestSave.name}.`;
+    if (game.id !== "bellwright") {
+      showToast(message);
+    } else if (previous === bellwrightContinueStatus) {
+      handleBellwrightContinueStatus({ pending: true, message });
+    }
     setTimeout(loadState, 2500);
   } catch (error) {
     showToast(error.message || String(error), true);
@@ -1642,6 +1670,7 @@ window.addEventListener("scroll", hideModTooltip, true);
 window.bellwrightMods.onUpdateProgress(showUpdateProgress);
 window.bellwrightMods.onGameRunningChanged(handleGameRunningChanged);
 window.bellwrightMods.onNativeRuntimeChanged(handleNativeRuntimeChanged);
+window.bellwrightMods.onBellwrightContinueStatus(handleBellwrightContinueStatus);
 
 async function initialize() {
   await loadAppInfo();

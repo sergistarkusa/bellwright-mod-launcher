@@ -17,7 +17,7 @@ const GAMES = Object.freeze({
       nativeRuntime: true,
       openModsFolder: true,
       launch: true,
-      continueFromLastSave: false
+      continueFromLastSave: true
     }),
     labels: Object.freeze({
       available: "Available",
@@ -27,7 +27,10 @@ const GAMES = Object.freeze({
       searchPlaceholder: "Search mods",
       folderTitle: "Open Bellwright mods folder",
       launch: "Launch",
-      launchToast: "Launching Bellwright through Steam."
+      launchToast: "Launching Bellwright through Steam.",
+      continueFromLastSave: "Continue from last save",
+      continueToast: "Starting Bellwright. You can switch apps while ExOne prepares your save.",
+      continueHint: "Bellwright chooses the save. ExOne recognizes the main menu by its layout and keeps the startup image visible during Early Access and Continue. You can switch apps while the game loads."
     })
   }),
   warhammer3: Object.freeze({
