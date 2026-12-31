@@ -36,6 +36,7 @@ const APP_NAME = "ExOne Mod Launcher";
 const APP_USER_DATA_NAME = "bellwright-mod-launcher";
 const APP_USER_MODEL_ID = "ExcelsiorOne.ExOneModLauncher";
 const GAME_APP_ID = "1812450";
+const COMPANION_ID = "3760727965";
 const WARHAMMER3_APP_ID = "1142710";
 const WARHAMMER3_INSTALL_DIRECTORY = "Total War WARHAMMER III";
 const DEFAULT_STEAM_ROOT = path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Steam");
@@ -497,7 +498,7 @@ function getGameNotInstalledMessage(gameLabel) {
   return `${gameLabel} is not installed. Install it through Steam, then click Refresh.`;
 }
 
-async function readJson(filePath) {
+async function readJson(filePath, reviver) {
   try {
     const bytes = await fs.readFile(filePath);
     let text;
@@ -509,7 +510,7 @@ async function readJson(filePath) {
       text = nullCount > sample.length / 4 ? bytes.toString("utf16le") : bytes.toString("utf8");
     }
     text = text.replace(/^\uFEFF/, "");
-    return JSON.parse(text);
+    return JSON.parse(text, reviver);
   } catch {
     return null;
   }
@@ -772,6 +773,8 @@ async function describeMod(folderPath, status, sourceRoot = null, options = {}) 
     sourceLabel: options.sourceLabel || "Local",
     steamId,
     workshopId,
+    isCompanion: options.source === "workshop" && folderName === COMPANION_ID &&
+      String(steamId) === COMPANION_ID && modName === "BellwrightModLauncherCompanion" && !nativeRuntime,
     activeFlag: typeof modInfo?.active === "boolean" ? modInfo.active : null,
     packageCount: packageFiles.length,
     hasModInfo: Boolean(modInfo),
@@ -946,7 +949,11 @@ function getLoadOrderMap(entries) {
 
 async function setModActiveFlag(folderPath, active) {
   const modInfoPath = path.join(folderPath, "modinfo.json");
-  const modInfo = await readJson(modInfoPath);
+  // Keep numeric Steam IDs intact when rewriting the active flag. Many creator IDs
+  // exceed Number.MAX_SAFE_INTEGER. Only use raw tokens for this disk round trip.
+  const modInfo = await readJson(modInfoPath, (_key, value, context) =>
+    typeof value === "number" && !Number.isSafeInteger(value) ? JSON.rawJSON(context.source) : value
+  );
   if (!modInfo || modInfo.active === active) {
     return;
   }
@@ -1240,13 +1247,16 @@ async function getBellwrightState() {
       continue;
     }
     const folderPath = path.join(workshopRoot, folder);
-    workshopMods.push(
-      await describeMod(folderPath, "active", null, {
-        source: "workshop",
-        sourceLabel: "Steam Workshop",
-        workshopId: folder
-      })
-    );
+    const mod = await describeMod(folderPath, "active", null, {
+      source: "workshop", sourceLabel: "Steam Workshop", workshopId: folder
+    });
+    // Bellwright auto-enables a newly discovered Workshop item even when
+    // active is false. Use the normal disabled folder before scanning it below.
+    if (!gameRunning && mod.isCompanion && mod.activeFlag === false) {
+      await moveDirectory(folderPath, path.join(workshopDisabledRoot, folder), installPaths);
+    } else {
+      workshopMods.push(mod);
+    }
   }
 
   const disabledWorkshopFolders = await listDirectories(workshopDisabledRoot);

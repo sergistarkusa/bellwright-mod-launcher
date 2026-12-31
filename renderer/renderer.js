@@ -996,7 +996,7 @@ function renderColumn(list, empty, mods) {
         ${loadOrderText ? `<span class="loadOrderBadge" title="Priority #${activeIndex + 1}${activeIndex === 0 ? " — highest" : ""}">${loadOrderText}</span>` : ""}
         <div class="modTitle">
           <h2>${escapeHtml(mod.title)}</h2>
-          <div class="folderName">${escapeHtml(mod.modName || mod.displayFolderName || mod.folderName)}</div>
+          <div class="folderName">${escapeHtml(mod.isCompanion ? "Workshop listing · Activation optional" : mod.modName || mod.displayFolderName || mod.folderName)}</div>
         </div>
       </div>
       <div class="modBadges">

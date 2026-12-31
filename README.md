@@ -68,14 +68,16 @@ Use the game name in the main header to switch games.
 
 Get the Windows portable ZIP from [GitHub Releases](https://github.com/sergistarkusa/bellwright-mod-launcher/releases/latest).
 The [Steam Workshop companion](https://steamcommunity.com/sharedfiles/filedetails/?id=3760727965)
-provides information and release notes. A Workshop subscription alone does
-not install the launcher.
+provides information and release notes. Subscribe if a mod lists it as a required item.
+You can leave the Companion in **Available**. You do not need to activate it in
+Bellwright or ExOne. Download the Windows launcher separately and run it when
+starting Bellwright with native mods.
 
 Unzip it anywhere and run `ExOneModLauncher.exe` from the stable
 `ExOneModLauncher` folder. The downloaded ZIP filename contains the release
 version; the application folder does not.
 
-ExOne v1.0.0 reuses the existing `bellwright-mod-launcher` user-data directory,
+ExOne v1.0.1 reuses the existing `bellwright-mod-launcher` user-data directory,
 so presets, trusted native mods, settings, and the selected game are preserved.
 ExOne checks for new releases at startup.
 Users on Bellwright Mod Launcher v0.5.8 or newer can use the normal Update

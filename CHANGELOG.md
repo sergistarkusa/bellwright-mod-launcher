@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1] - 2026-12-31
+
+### Bellwright
+
+- ExOne now labels its Workshop Companion as optional. An inactive copy in Steam’s normal download folder stays in Available and out of the load order. You can still switch it on or off.
+- Preserve the full numeric Steam creator ID when changing a mod’s active flag.
+- The separate Companion download targets Bellwright’s November 2026 mod format. Subscribe when a mod lists it as a required item. Launch ExOne on Windows to use native mods.
+
 ## [1.0.0] - 2026-12-30
 
 ### Bellwright
